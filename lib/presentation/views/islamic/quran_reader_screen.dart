@@ -46,11 +46,11 @@ class _Tone {
     if (isDark) {
       return _Tone(
         dark: true,
-        bg: const Color(0xFF0B1424),
-        paper: const Color(0xFF17243A),
-        paperActive: const Color(0xFF22334D),
-        ink: const Color(0xFFF4F7FC),
-        inkSoft: const Color(0xFFA9BBD4),
+        bg: const Color(0xFF080808),
+        paper: const Color(0xFF161616),
+        paperActive: const Color(0xFF242424),
+        ink: const Color(0xFFF5F3EC),
+        inkSoft: const Color(0xFFA8A596),
         ornament: MejlisPalette.gold.withOpacity(0.07),
         accent: MejlisPalette.gold,
       );
@@ -69,11 +69,11 @@ class _Tone {
     }
     return _Tone(
       dark: false,
-      bg: const Color(0xFFF4F7FC),
+      bg: const Color(0xFFF8F7F3),
       paper: const Color(0xFFFFFFFF),
-      paperActive: const Color(0xFFEAF0F8),
-      ink: const Color(0xFF17243A),
-      inkSoft: const Color(0xFF566F88),
+      paperActive: const Color(0xFFF0EEE6),
+      ink: const Color(0xFF1A1A1A),
+      inkSoft: const Color(0xFF7A7667),
       ornament: MejlisPalette.goldDark.withOpacity(0.07),
       accent: MejlisPalette.goldDark,
     );
@@ -803,8 +803,8 @@ class _Dock extends StatelessWidget {
                   gradient: tone.dark
                       ? const LinearGradient(
                     colors: [
-                      Color(0xFF1B3760),
-                      Color(0xFF102442),
+                      Color(0xFF1C1C1C),
+                      Color(0xFF0D0D0D),
                     ],
                   )
                       : MejlisPalette.emeraldGradient,

@@ -128,7 +128,7 @@ class _NextPrayerHero extends StatelessWidget {
             ? const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF1B3760), Color(0xFF102442)],
+          colors: [Color(0xFF1C1C1C), Color(0xFF0D0D0D)],
         )
             : MejlisPalette.emeraldGradient,
         borderRadius: BorderRadius.circular(22),
@@ -438,9 +438,9 @@ class _TasbihCardState extends State<_TasbihCard> with SingleTickerProviderState
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Color(0xFF1B3760),
-            Color(0xFF102442),
-            Color(0xFF091426),
+            Color(0xFF1C1C1C),
+            Color(0xFF0D0D0D),
+            Color(0xFF050505),
           ],
         ),
         borderRadius: BorderRadius.circular(24),
@@ -814,9 +814,9 @@ class _BeadRingPainter extends CustomPainter {
             colors: on
                 ? const [Color(0xFFFFF2C2), Color(0xFFE3C567), Color(0xFF9A7B1E)]
                 : const [
-              Color(0xFFA9C8F5),
-              Color(0xFF416FAE),
-              Color(0xFF102442),
+              Color(0xFFE6CC7A),
+              Color(0xFF9A7B12),
+              Color(0xFF0D0D0D),
             ],
           ).createShader(Rect.fromCircle(center: pos, radius: br)),
       );
@@ -926,7 +926,7 @@ class _FeatureGridState extends State<_FeatureGrid> with SingleTickerProviderSta
     final features = <_Feature>[
       _Feature(_Art.quran, 'quran'.tr, 'readListen'.tr, const [Color(0xFF1F8A5B), Color(0xFF0B6E4F)], AppRoutes.quran),
       //_Feature(_Art.mushaf, 'mushaf'.tr, 'pageImages'.tr, const [Color(0xFF2E7D32), Color(0xFF1B5E20)], AppRoutes.quranmushaf),
-      _Feature(_Art.qibla, 'qibla'.tr, 'findDirection'.tr, const [Color(0xFF00897B), Color(0xFF00695C)], AppRoutes.qibla),
+     // _Feature(_Art.qibla, 'qibla'.tr, 'findDirection'.tr, const [Color(0xFF00897B), Color(0xFF00695C)], AppRoutes.qibla),
       _Feature(_Art.prayer, 'prayerTimes'.tr, 'todaysSchedule'.tr, const [Color(0xFF1E88E5), Color(0xFF1565C0)], AppRoutes.prayerTimes),
       _Feature(_Art.tasbih, 'tasbih'.tr, 'digitalCounter'.tr, const [Color(0xFF8E24AA), Color(0xFF6A1B9A)], AppRoutes.tasbih),
       _Feature(_Art.azkar, 'azkar'.tr, 'morningEvening'.tr, const [Color(0xFFF9A825), Color(0xFFC17908)], AppRoutes.azkar),
@@ -1245,11 +1245,11 @@ class _ArtPainter extends CustomPainter {
       _fill(_cream),
     );
     final cover = RRect.fromRectAndRadius(const Rect.fromLTRB(11, 7, 35, 39), const Radius.circular(3));
-    cv.drawRRect(cover, _fill(const Color(0xFF1B3760)));
+    cv.drawRRect(cover, _fill(const Color(0xFF1C1C1C)));
     cv.drawRRect(cover.deflate(2.2), _stroke(_goldL, 1.0));
     cv.drawRect(
       const Rect.fromLTRB(11, 7, 14.5, 39),
-      _fill(const Color(0xFF102442)),
+      _fill(const Color(0xFF0D0D0D)),
     );
 
     cv.save();

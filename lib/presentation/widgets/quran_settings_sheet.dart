@@ -37,7 +37,7 @@ class QuranSettingsSheet extends GetView<QuranReaderController> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final sheetBg = dark ? const Color(0xFF0B1424) : const Color(0xFFF4F7FC);
+    final sheetBg = dark ? const Color(0xFF080808) : const Color(0xFFF8F7F3);
 
     return Material(
       color: sheetBg,
@@ -194,11 +194,11 @@ class QuranSettingsSheet extends GetView<QuranReaderController> {
                   child: _PaperTile(
                     label: 'standardMode'.tr,
                     paper: dark
-                        ? const Color(0xFF17243A)
+                        ? const Color(0xFF161616)
                         : const Color(0xFFFFFFFF),
                     ink: dark
-                        ? const Color(0xFFF4F7FC)
-                        : const Color(0xFF17243A),
+                        ? const Color(0xFFF5F3EC)
+                        : const Color(0xFF1A1A1A),
                     selected: !sepia,
                     onTap: () => controller.setSepiaMode(false),
                   ),
@@ -454,16 +454,16 @@ class _PreviewCard extends StatelessWidget {
     return Obx(() {
       final sepia = controller.sepiaMode.value && !dark;
       final paper = dark
-          ? const Color(0xFF17243A)
+          ? const Color(0xFF161616)
           : (sepia
-          ? const Color(0xFFEAF0F8)
+          ? const Color(0xFFF2E6C8)
           : const Color(0xFFFFFFFF));
 
       final ink = dark
-          ? const Color(0xFFF4F7FC)
+          ? const Color(0xFFF5F3EC)
           : (sepia
-          ? const Color(0xFF29415F)
-          : const Color(0xFF17243A));
+          ? const Color(0xFF3B2E1E)
+          : const Color(0xFF1A1A1A));
 
       return AnimatedContainer(
         duration: const Duration(milliseconds: 300),
@@ -540,7 +540,7 @@ class _SectionCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
       decoration: BoxDecoration(
-        color: dark ? const Color(0xFF17243A) : Colors.white,
+        color: dark ? const Color(0xFF161616) : Colors.white,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(color: MejlisPalette.gold.withOpacity(0.22)),
       ),

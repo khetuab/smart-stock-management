@@ -83,8 +83,8 @@ class LanguageSelectionScreen extends StatelessWidget {
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                 colors: [
-                  Color(0xFF1B3760),
-                  Color(0xFF091426),
+                  Color(0xFF1C1C1C),
+                  Color(0xFF050505),
                 ],
                     )
                   : MejlisPalette.emeraldGradient,

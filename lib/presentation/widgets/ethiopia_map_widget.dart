@@ -742,9 +742,9 @@ class _BackdropPainter extends CustomPainter {
       end: Alignment.bottomRight,
       colors: isDark
           ? const [
-        Color(0xFF1B3760),
-        Color(0xFF102442),
-        Color(0xFF091426),
+        Color(0xFF1C1C1C),
+        Color(0xFF0D0D0D),
+        Color(0xFF050505),
       ]
           : const [
         Color(0xFFFFFFFF),
@@ -807,12 +807,12 @@ class _BaseMapPainter extends CustomPainter {
         end: Alignment.bottomCenter,
         colors: isDark
             ? [
-          const Color(0xFF1B3760),
-          const Color(0xFF102442),
+          const Color(0xFF1C1C1C),
+          const Color(0xFF0D0D0D),
         ]
             : [
-          const Color(0xFF416FAE).withOpacity(0.88),
-          const Color(0xFF1B3760).withOpacity(0.92),
+          const Color(0xFF2B2B2B).withOpacity(0.88),
+          const Color(0xFF1C1C1C).withOpacity(0.92),
         ],
       ).createShader(Offset.zero & size);
 

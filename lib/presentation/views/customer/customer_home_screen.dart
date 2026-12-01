@@ -21,13 +21,14 @@ import '../orders/create_order_screen.dart';
 /// ─────────────────────────────────────────────────────────────────────────
 ///  CUSTOMER HOME — the Arabian Mejlis shop-front.
 ///
-///  • Illustrated emerald header: arabesque lattice, mosque skyline,
-///    swaying lanterns, gold arches.
-///  • Promo banner carousel (unchanged behaviour).
-///  • NEW: "Find Us Across Ethiopia" — the illustrated zoomable map with
-///    every branch pinned (right below the promo banner, as specified).
-///  • "Follow Our Channels" strip → opens the new Media Hub.
-///  • Category chips + animated product grid (business logic untouched).
+///  Order of sections:
+///  • Illustrated header
+///  • Search
+///  • Promo banner carousel
+///  • Category chips
+///  • Product grid (visible right away)
+///  • "Follow Our Channels" strip → opens the Media Hub
+///  • "Find Us Across Ethiopia" map (always the last section)
 /// ─────────────────────────────────────────────────────────────────────────
 class CustomerHomeScreen extends GetView<ProductController> {
   const CustomerHomeScreen({super.key});
@@ -65,7 +66,8 @@ class CustomerHomeScreen extends GetView<ProductController> {
                         border: Border.all(color: Colors.white.withOpacity(0.4), width: 1),
                         image: dashboard.storeLogo.value.isNotEmpty
                             ? DecorationImage(
-                            image: NetworkImage(dashboard.storeLogo.value), fit: BoxFit.cover)
+                            image: NetworkImage(dashboard.storeLogo.value),
+                            fit: BoxFit.cover)
                             : null,
                       ),
                       child: dashboard.storeLogo.value.isEmpty
@@ -151,8 +153,6 @@ class CustomerHomeScreen extends GetView<ProductController> {
               ).animate().fadeIn(duration: 350.ms),
             ),
 
-            // ── Promo banner (unchanged) ──
-            // ── Promo banner (appears 3 seconds after the page opens) ──
             // ── Promo banner ──
             const SliverToBoxAdapter(
               child: DelayedReveal(
@@ -161,30 +161,8 @@ class CustomerHomeScreen extends GetView<ProductController> {
               ),
             ),
 
-// ── Spacing ──
-            const SliverToBoxAdapter(
-              child: SizedBox(height: 8),
-            ),
+            const SliverToBoxAdapter(child: SizedBox(height: 8)),
 
-// ── Ethiopia locations map ──
-            const SliverToBoxAdapter(
-              child: LocationShowcaseWidget(),
-            ),
-
-// ── Spacing ──
-            const SliverToBoxAdapter(
-              child: SizedBox(height: 8),
-            ),
-
-// ── Follow our channels ──
-            SliverToBoxAdapter(
-              child: _MediaChannelsStrip(),
-            ),
-
-// ── Spacing ──
-            const SliverToBoxAdapter(
-              child: SizedBox(height: 8),
-            ),
             // ── Category chips ──
             SliverToBoxAdapter(
               child: SizedBox(
@@ -251,21 +229,28 @@ class CustomerHomeScreen extends GetView<ProductController> {
             const SliverToBoxAdapter(child: SizedBox(height: 8)),
 
             // ── Product grid ──
+            // Loading / empty states use fixed-height boxes (not
+            // SliverFillRemaining) so the sections below still show.
             Obx(() {
               if (controller.isLoading.value) {
-                return const SliverFillRemaining(
-                  child: Center(child: CircularProgressIndicator.adaptive()),
+                return const SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: 240,
+                    child: Center(child: CircularProgressIndicator.adaptive()),
+                  ),
                 );
               }
 
               final products = controller.filteredProducts;
               if (products.isEmpty) {
-                return SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: AppEmptyState(
-                    icon: Icons.storefront_outlined,
-                    title: 'No products available'.tr,
-                    subtitle: 'Check back soon — new items are added regularly.'.tr,
+                return SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: 320,
+                    child: AppEmptyState(
+                      icon: Icons.storefront_outlined,
+                      title: 'No products available'.tr,
+                      subtitle: 'Check back soon — new items are added regularly.'.tr,
+                    ),
                   ),
                 );
               }
@@ -291,6 +276,21 @@ class CustomerHomeScreen extends GetView<ProductController> {
                 ),
               );
             }),
+
+            // ── Follow our channels ──
+            const SliverToBoxAdapter(
+              child: _MediaChannelsStrip(),
+            ),
+
+            const SliverToBoxAdapter(child: SizedBox(height: 8)),
+
+            // ── Ethiopia locations map (last section of the home screen) ──
+            const SliverToBoxAdapter(
+              child: LocationShowcaseWidget(),
+            ),
+
+            // Extra room so the floating button never covers the map.
+            const SliverToBoxAdapter(child: SizedBox(height: 88)),
           ],
         ),
       ),

@@ -84,7 +84,7 @@ class _NameTile extends StatelessWidget {
       child: Container(
         decoration: BoxDecoration(
           gradient: isDark
-              ? const LinearGradient(colors: [Color(0xFF1B3760), Color(0xFF102442)])
+              ? const LinearGradient(colors: [Color(0xFF1C1C1C), Color(0xFF0D0D0D)])
               : const LinearGradient(colors: [Color(0xFFFFFDF7), Color(0xFFFBF5E8)]),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: MejlisPalette.gold.withOpacity(0.35)),
@@ -167,8 +167,8 @@ class _NameTile extends StatelessWidget {
         decoration: BoxDecoration(
           gradient: Theme.of(context).brightness == Brightness.dark
               ? const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [
-            Color(0xFF1B3760),
-            Color(0xFF102442),
+            Color(0xFF1C1C1C),
+            Color(0xFF0D0D0D),
           ])
               : const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFFFFDF7), Color(0xFFFBF5E8)]),
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
