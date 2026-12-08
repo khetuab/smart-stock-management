@@ -33,6 +33,12 @@ class FeedResult {
       items.isNotEmpty && items.first.source.isNotEmpty ? items.first.source : '';
 }
 
+/// Live channel feeds — ONLY for YouTube and Telegram.
+///
+/// TikTok / Instagram / Facebook are intentionally NOT fetched from any
+/// external provider anymore: the admin types links to individual posts in
+/// the Social Links screen and the Media Hub renders them directly
+/// (see SocialLinksController.manualPostsFor).
 class ChannelFeedService {
   static const _headers = {
     'User-Agent':
@@ -45,18 +51,22 @@ class ChannelFeedService {
   static final Map<String, String> _idCache = {};
 
   static bool supports(String platform) =>
-      const {'youtube', 'telegram', 'tiktok', 'instagram', 'facebook'}.contains(platform);
+      const {'youtube', 'telegram'}.contains(platform);
 
   Future<List<FeedItem>> fetch(String platform, String link,
       {String youtubeApiKey = ''}) async {
     _log('fetch start platform=$platform rawLink="$link"');
     final sw = Stopwatch()..start();
     try {
-      final items = platform == 'youtube'
-          ? await _youtube(link, youtubeApiKey)
-          : platform == 'telegram'
-          ? await _telegram(link)
-          : await _feed(link);
+      final List<FeedItem> items;
+      if (platform == 'youtube') {
+        items = await _youtube(link, youtubeApiKey);
+      } else if (platform == 'telegram') {
+        items = await _telegram(link);
+      } else {
+        throw UnsupportedError(
+            'No live feed for "$platform" — posts are entered manually');
+      }
       _log('fetch OK platform=$platform items=${items.length} in ${sw.elapsedMilliseconds}ms');
       for (final i in items.take(3)) {
         _log('  sample: id=${i.id} date=${i.date} title="${_short(i.title)}" img=${i.imageUrl.isNotEmpty}');
@@ -108,100 +118,7 @@ class ChannelFeedService {
       }
     }));
   }
-  // ─────────────── Generic RSS / Atom / JSON Feed (TikTok, Instagram, Facebook) ───────────────
-
-  Future<List<FeedItem>> _feed(String link) async {
-    final url = link.startsWith('http') ? link : 'https://$link';
-    _log('feed: GET $url');
-    final res = await http.get(Uri.parse(url), headers: _headers)
-        .timeout(const Duration(seconds: 30));
-    _log('feed: status=${res.statusCode} bytes=${res.bodyBytes.length}');
-    if (res.statusCode != 200) throw Exception('Feed error ${res.statusCode}');
-    final body = utf8.decode(res.bodyBytes, allowMalformed: true);
-    return body.trimLeft().startsWith('{') ? _parseJsonFeed(body) : _parseXmlFeed(body);
-  }
-
-  String _s(dynamic v) => v?.toString() ?? '';
-  String _first(List<String> c) => c.firstWhere((e) => e.trim().isNotEmpty, orElse: () => '');
-  String _plain(String s) =>
-      _unescape(_unescape(s).replaceAll(RegExp(r'<[^>]+>'), '')).trim();
-  String _firstImg(String html) =>
-      RegExp(r'''<img[^>]+src=["']([^"']+)["']''').firstMatch(_unescape(html))?.group(1) ?? '';
-
-  DateTime? _parseDate(String s) {
-    final iso = DateTime.tryParse(s);
-    if (iso != null) return iso;
-    // RFC-822, e.g. "Tue, 10 Jun 2025 12:00:00 +0000" (RSS pubDate)
-    final m = RegExp(r'(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s+(\d{2}):(\d{2})(?::(\d{2}))?')
-        .firstMatch(s);
-    if (m == null) return null;
-    const months = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
-    final mon = months.indexOf(m.group(2)!.toLowerCase()) + 1;
-    if (mon == 0) return null;
-    return DateTime.utc(int.parse(m.group(3)!), mon, int.parse(m.group(1)!),
-        int.parse(m.group(4)!), int.parse(m.group(5)!), int.parse(m.group(6) ?? '0'));
-  }
-
-  List<FeedItem> _parseJsonFeed(String body) {
-    final data = jsonDecode(body);
-    final source = _plain(_s(data['title']));
-    final out = <FeedItem>[];
-    for (final raw in (data['items'] as List?) ?? const []) {
-      final i = raw as Map<String, dynamic>;
-      final html = _s(i['content_html']);
-      final url = _first([_s(i['url']), _s(i['external_url'])]);
-      if (url.isEmpty) continue;
-      out.add(FeedItem(
-        id: _first([_s(i['id']), url]),
-        title: _plain(_first([_s(i['title']), _s(i['content_text']), html])),
-        url: url,
-        imageUrl: _first([_s(i['image']), _s(i['banner_image']), _firstImg(html)]),
-        source: source,
-        date: _parseDate(_s(i['date_published'])),
-        isVideo: url.contains('/video/') || url.contains('/reel'),
-      ));
-    }
-    return out;
-  }
-
-  List<FeedItem> _parseXmlFeed(String xml) {
-    String? tag(String src, String name) {
-      final m = RegExp('<$name(?:\\s[^>]*)?>(.*?)</$name>', dotAll: true).firstMatch(src);
-      return m?.group(1)?.replaceAll(RegExp(r'<!\[CDATA\[|\]\]>'), '').trim();
-    }
-
-    String? attr(String src, String name, String attribute) =>
-        RegExp('<$name\\b[^>]*\\b$attribute="([^"]+)"').firstMatch(src)?.group(1);
-
-    final head = xml.split(RegExp(r'<(?:item|entry)[\s>]')).first;
-    final source = _plain(tag(head, 'title') ?? '');
-    final out = <FeedItem>[];
-
-    for (final m in RegExp(r'<(item|entry)[\s>](.*?)</\1>', dotAll: true).allMatches(xml)) {
-      final b = m.group(2)!;
-      // XML escapes '&' as '&amp;' inside URLs: decode it, otherwise signed
-      // image links (TikTok) are corrupted and return 403.
-      final url = _unescape(attr(b, 'link', 'href') ?? tag(b, 'link') ?? '');
-      if (url.isEmpty) continue;
-      final text = tag(b, 'description') ?? tag(b, 'content') ?? tag(b, 'summary') ?? '';
-      final img = _unescape(attr(b, 'media:content', 'url') ??
-          attr(b, 'media:thumbnail', 'url') ??
-          attr(b, 'enclosure', 'url') ??
-          _firstImg(text));
-      out.add(FeedItem(
-        id: tag(b, 'guid') ?? tag(b, 'id') ?? url,
-        title: _plain(tag(b, 'title') ?? text),
-        url: url,
-        imageUrl: img,
-        source: source,
-        date: _parseDate(tag(b, 'pubDate') ?? tag(b, 'published') ??
-            tag(b, 'updated') ?? tag(b, 'dc:date') ?? ''),
-        isVideo: b.contains('medium="video"') || b.contains('type="video') ||
-            url.contains('/video/') || url.contains('/reel'),
-      ));
-    }
-    return out;
-  }
+  // ────────────── Normalization ──────────────
 
   String _normalize(String platform, String link) {
     final l = link.trim();

@@ -5,8 +5,15 @@ import '../../data/services/google_sheets_service.dart';
 import 'auth_controller.dart';
 
 /// Sheet columns: whatsapp, telegram, instagram, facebook, tiktok, youtube,
-/// updatedAt, youtubeHandle, youtubeApiKey, tiktokFeed, instagramFeed, facebookFeed.
+/// updatedAt, youtubeHandle, youtubeApiKey, tiktokPosts, instagramPosts,
+/// facebookPosts.
+///
 /// Every platform cell may hold several links separated by '|'.
+///
+/// tiktokPosts / instagramPosts / facebookPosts hold links to INDIVIDUAL
+/// posts the owner types in manually (admin Social Links screen) — the old
+/// external RSS "feed URL" approach was removed. The Media Hub renders each
+/// saved link as a card that opens the post in its app/browser.
 class SocialLinksController extends GetxController {
   final GoogleSheetsService _sheets = GoogleSheetsService();
   AuthController get _auth => Get.find<AuthController>();
@@ -25,17 +32,18 @@ class SocialLinksController extends GetxController {
   var youtubeHandle = ''.obs;
   var youtubeApiKey = ''.obs;
 
-  /// RSS / Atom / JSON Feed URLs used to read latest posts.
-  var tiktokFeed = ''.obs;
-  var instagramFeed = ''.obs;
-  var facebookFeed = ''.obs;
+  /// Links to individual posts, entered manually by the admin
+  /// (admin Social Links screen). No external feed provider involved.
+  var tiktokPosts = ''.obs;
+  var instagramPosts = ''.obs;
+  var facebookPosts = ''.obs;
 
   var isLoading = false.obs;
 
   static const List<String> _headers = [
     'whatsapp', 'telegram', 'instagram', 'facebook', 'tiktok', 'youtube',
     'updatedAt', 'youtubeHandle', 'youtubeApiKey',
-    'tiktokFeed', 'instagramFeed', 'facebookFeed',
+    'tiktokPosts', 'instagramPosts', 'facebookPosts',
   ];
 
   bool get isAdmin => _auth.isAdmin;
@@ -68,18 +76,27 @@ class SocialLinksController extends GetxController {
     return l.isEmpty ? '' : l.first;
   }
 
-  /// The observable the live feed depends on: YouTube and Telegram read the
-  /// channel link itself; the others read a separate feed URL.
-  RxString feedRxFor(String platform) {
+  /// The observable the LIVE feed depends on: YouTube and Telegram read the
+  /// channel link itself. (TikTok / Instagram / Facebook now use manual
+  /// post links instead — see [postsRxFor].)
+  RxString feedRxFor(String platform) => _linkRx(platform);
+
+  List<String> feedSourcesFor(String platform) => split(feedRxFor(platform).value);
+
+  // ── manual post links (TikTok / Instagram / Facebook) ──
+
+  /// The observable holding the manually entered post links of a platform.
+  RxString postsRxFor(String platform) {
     switch (platform) {
-      case 'tiktok': return tiktokFeed;
-      case 'instagram': return instagramFeed;
-      case 'facebook': return facebookFeed;
+      case 'tiktok': return tiktokPosts;
+      case 'instagram': return instagramPosts;
+      case 'facebook': return facebookPosts;
       default: return _linkRx(platform);
     }
   }
 
-  List<String> feedSourcesFor(String platform) => split(feedRxFor(platform).value);
+  /// All manually entered post links of a platform, in saved order.
+  List<String> manualPostsFor(String platform) => split(postsRxFor(platform).value);
 
   @override
   void onInit() {
@@ -105,9 +122,17 @@ class SocialLinksController extends GetxController {
       youtube.value = at('youtube');
       youtubeHandle.value = at('youtubeHandle');
       youtubeApiKey.value = at('youtubeApiKey');
-      tiktokFeed.value = at('tiktokFeed');
-      instagramFeed.value = at('instagramFeed');
-      facebookFeed.value = at('facebookFeed');
+
+      // New column names, falling back to the pre-manual-posts names
+      // ('tiktokFeed' etc.) so rows saved by an older build still load.
+      String postAt(String key, String legacyKey) {
+        final v = at(key);
+        return v.isNotEmpty ? v : at(legacyKey);
+      }
+
+      tiktokPosts.value = postAt('tiktokPosts', 'tiktokFeed');
+      instagramPosts.value = postAt('instagramPosts', 'instagramFeed');
+      facebookPosts.value = postAt('facebookPosts', 'facebookFeed');
     } catch (e) {
       debugPrint('Error loading social links: $e');
     } finally {
@@ -124,9 +149,9 @@ class SocialLinksController extends GetxController {
     required String youtube,
     String youtubeHandle = '',
     String youtubeApiKey = '',
-    String tiktokFeed = '',
-    String instagramFeed = '',
-    String facebookFeed = '',
+    String tiktokPosts = '',
+    String instagramPosts = '',
+    String facebookPosts = '',
   }) async {
     if (!isAdmin) return;
     try {
@@ -139,7 +164,7 @@ class SocialLinksController extends GetxController {
         facebook.trim(), tiktok.trim(), youtube.trim(),
         DateTime.now().toIso8601String(),
         youtubeHandle.trim(), youtubeApiKey.trim(),
-        tiktokFeed.trim(), instagramFeed.trim(), facebookFeed.trim(),
+        tiktokPosts.trim(), instagramPosts.trim(), facebookPosts.trim(),
       ];
       await _sheets.clearSheet('SocialLinks');
       await _sheets.writeToSheet(sheetName: 'SocialLinks', values: [_headers, row]);
@@ -152,9 +177,9 @@ class SocialLinksController extends GetxController {
       this.youtube.value = youtube.trim();
       this.youtubeHandle.value = youtubeHandle.trim();
       this.youtubeApiKey.value = youtubeApiKey.trim();
-      this.tiktokFeed.value = tiktokFeed.trim();
-      this.instagramFeed.value = instagramFeed.trim();
-      this.facebookFeed.value = facebookFeed.trim();
+      this.tiktokPosts.value = tiktokPosts.trim();
+      this.instagramPosts.value = instagramPosts.trim();
+      this.facebookPosts.value = facebookPosts.trim();
 
       Get.snackbar('Success', 'Social links updated'.tr,
           colorText: Colors.green, snackPosition: SnackPosition.BOTTOM);

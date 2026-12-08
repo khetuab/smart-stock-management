@@ -20,7 +20,10 @@ class _AdminSocialLinksScreenState extends State<AdminSocialLinksScreen> {
 
   // Every other platform supports several links.
   late final _LinkList youtubeList, telegramList, instagramList, facebookList, tiktokList;
-  late final _LinkList tiktokFeedList, instagramFeedList, facebookFeedList;
+  // Manual post links (TikTok / Instagram / Facebook) — typed in by the
+  // admin, shown as cards in the Media Hub. Replaces the old external
+  // RSS "feed URL" fields.
+  late final _LinkList tiktokPostList, instagramPostList, facebookPostList;
 
   @override
   void initState() {
@@ -37,9 +40,9 @@ class _AdminSocialLinksScreenState extends State<AdminSocialLinksScreen> {
     facebookList = _LinkList('https://facebook.com/', controller.facebook.value);
     tiktokList = _LinkList('https://tiktok.com/@', controller.tiktok.value);
 
-    tiktokFeedList = _LinkList('https://', controller.tiktokFeed.value);
-    instagramFeedList = _LinkList('https://', controller.instagramFeed.value);
-    facebookFeedList = _LinkList('https://', controller.facebookFeed.value);
+    tiktokPostList = _LinkList('https://', controller.tiktokPosts.value);
+    instagramPostList = _LinkList('https://', controller.instagramPosts.value);
+    facebookPostList = _LinkList('https://', controller.facebookPosts.value);
 
     youtubeHandleCtrl = TextEditingController(text: controller.youtubeHandle.value);
     youtubeApiKeyCtrl = TextEditingController(text: controller.youtubeApiKey.value);
@@ -50,7 +53,7 @@ class _AdminSocialLinksScreenState extends State<AdminSocialLinksScreen> {
     whatsappCtrl.dispose();
     for (final l in [
       youtubeList, telegramList, instagramList, facebookList, tiktokList,
-      tiktokFeedList, instagramFeedList, facebookFeedList,
+      tiktokPostList, instagramPostList, facebookPostList,
     ]) {
       l.dispose();
     }
@@ -104,7 +107,7 @@ class _AdminSocialLinksScreenState extends State<AdminSocialLinksScreen> {
               _MultiLinkField(icon: Icons.music_note_outlined, label: 'TikTok'.tr, list: tiktokList),
               const SizedBox(height: 24),
 
-              // ── Media Hub: latest posts feed (TikTok / Instagram / Facebook) ──
+              // ── Media Hub: manual post links (TikTok / Instagram / Facebook) ──
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
@@ -116,31 +119,31 @@ class _AdminSocialLinksScreenState extends State<AdminSocialLinksScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'postsFeedSetup'.tr,
+                      'manualPostsSetup'.tr,
                       style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'postsFeedSetupHint'.tr,
+                      'manualPostsSetupHint'.tr,
                       style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant, height: 1.4),
                     ),
                     const SizedBox(height: 12),
                     _MultiLinkField(
                       icon: Icons.music_note_outlined,
-                      label: 'TikTok feed URL',
-                      list: tiktokFeedList,
+                      label: 'TikTok post links'.tr,
+                      list: tiktokPostList,
                     ),
                     const SizedBox(height: 8),
                     _MultiLinkField(
                       icon: Icons.camera_alt_outlined,
-                      label: 'Instagram feed URL',
-                      list: instagramFeedList,
+                      label: 'Instagram post links'.tr,
+                      list: instagramPostList,
                     ),
                     const SizedBox(height: 8),
                     _MultiLinkField(
                       icon: Icons.facebook_outlined,
-                      label: 'Facebook feed URL',
-                      list: facebookFeedList,
+                      label: 'Facebook post links'.tr,
+                      list: facebookPostList,
                     ),
                   ],
                 ),
@@ -234,9 +237,9 @@ class _AdminSocialLinksScreenState extends State<AdminSocialLinksScreen> {
                       youtube: youtubeList.joined,
                       youtubeHandle: youtubeHandleCtrl.text.trim(),
                       youtubeApiKey: youtubeApiKeyCtrl.text.trim(),
-                      tiktokFeed: tiktokFeedList.joined,
-                      instagramFeed: instagramFeedList.joined,
-                      facebookFeed: facebookFeedList.joined,
+                      tiktokPosts: tiktokPostList.joined,
+                      instagramPosts: instagramPostList.joined,
+                      facebookPosts: facebookPostList.joined,
                     );
                   },
                   child: controller.isLoading.value

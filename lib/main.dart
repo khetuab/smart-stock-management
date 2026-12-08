@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:smart_stock/presentation/controllers/azan_controller.dart';
@@ -27,9 +29,6 @@ void main() async {
   Get.put(ThemeController());
   Get.put(AzanController(), permanent: true);
 
-  final headerInitializer = SheetHeaderInitializer(sheetsService);
-  await headerInitializer.ensureHeadersExist();
-
   print('📊 [MAIN] Setup completed: ${prefs.isSetupCompleted()}');
   print('📊 [MAIN] Logged in: ${prefs.isLoggedIn()}');
 
@@ -57,7 +56,20 @@ void main() async {
 
   print('📊 [MAIN] Initial route: $initialRoute');
 
+  // ─────────────────────────────────────────────────────────────────────
+  //  FAST STARTUP
+  //  runApp() used to be blocked by `await ensureHeadersExist()` — that
+  //  performed the Google Sheets OAuth handshake plus five network reads
+  //  BEFORE the first frame, so customers stared at the splash logo for
+  //  many seconds. All of that only needs to exist before the first real
+  //  sheet read, not before the first frame — so the UI now starts
+  //  immediately and the Sheets bootstrap runs silently in the background.
+  // ─────────────────────────────────────────────────────────────────────
   runApp(MyApp(initialRoute: initialRoute));
+
+  unawaited(
+    SheetHeaderInitializer(sheetsService).ensureHeadersExist(),
+  );
 }
 
 class MyApp extends StatelessWidget {

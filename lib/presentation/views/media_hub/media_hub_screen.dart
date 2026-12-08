@@ -25,10 +25,13 @@ import '../media/media_feed_screen.dart';
 ///                   YouTube Data API (channel handle + free API key are
 ///                   configured by the owner in Social Links), falling back
 ///                   to tagged in-app posts + an "Open Channel" button.
-///   • TikTok / Instagram / Facebook / Telegram — tagged in-app posts
-///                   (photo or video) mirroring what was posted there, plus
-///                   a one-tap "Open Channel" button (these platforms don't
-///                   expose public feed APIs).
+///   • Telegram    — the channel's latest messages fetched LIVE from the
+///                   public t.me preview, plus tagged in-app posts and an
+///                   "Open Channel" button.
+///   • TikTok / Instagram / Facebook — the owner types links to individual
+///                   posts in the admin Social Links screen; each link is
+///                   shown as a card that opens the post in its app. NO
+///                   external feed provider is used anymore.
 /// ─────────────────────────────────────────────────────────────────────────
 class MediaHubScreen extends StatefulWidget {
   const MediaHubScreen({super.key});
@@ -785,11 +788,199 @@ class _PlatformSection extends StatelessWidget {
               ),
             ).mejlisEnter(),
 
-            _LiveFeed(platform: platform),
+            // TikTok / Instagram / Facebook: cards for the post links the
+            // admin typed in Social Links (no external feed provider).
+            // Telegram keeps its live t.me feed.
+            if (platform == 'telegram')
+              _LiveFeed(platform: platform)
+            else
+              _ManualPosts(platform: platform),
             const SizedBox(height: 4),
             const SizedBox(height: 18),
             _TaggedPostsSection(platform: platform, title: label),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────── MANUAL POST LINKS (TikTok / Instagram / Facebook) ───────────────
+
+/// The post links the admin typed in the Social Links screen, shown as
+/// tappable cards. Nothing is fetched from any external feed provider —
+/// each saved link is one card, and tapping it opens the post in the
+/// social app (or browser).
+class _ManualPosts extends StatelessWidget {
+  final String platform;
+  const _ManualPosts({required this.platform});
+
+  static const Map<String, FaIconData> _icons = {
+    'tiktok': FontAwesomeIcons.tiktok,
+    'instagram': FontAwesomeIcons.instagram,
+    'facebook': FontAwesomeIcons.facebook,
+  };
+
+  static const Map<String, Color> _brandColors = {
+    'tiktok': Color(0xFF111111),
+    'instagram': Color(0xFFE1306C),
+    'facebook': Color(0xFF1877F2),
+  };
+
+  Future<void> _open(BuildContext context, String rawUrl) async {
+    final trimmed = rawUrl.trim();
+    if (trimmed.isEmpty) return;
+    final formatted = trimmed.startsWith('http') ? trimmed : 'https://$trimmed';
+    final uri = Uri.tryParse(formatted);
+    var launched = false;
+    if (uri != null) {
+      try {
+        launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } catch (_) {
+        launched = false;
+      }
+    }
+    if (!launched && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not open link'.tr)),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final social = SocialLinksController.to;
+    final scheme = Theme.of(context).colorScheme;
+
+    return Obx(() {
+      final links = social.manualPostsFor(platform);
+      if (links.isEmpty) {
+        if (social.isAdmin) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 18),
+            child: _SetupHintCard(isAdmin: true, text: 'manualPostsHint'.tr),
+          );
+        }
+        return const SizedBox.shrink();
+      }
+
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'latestPosts'.tr,
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 15,
+                color: scheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 12),
+            _twoColumnGrid(context, links, scheme),
+          ],
+        ),
+      );
+    });
+  }
+
+  /// Two-column layout: cards keep their natural height, nothing overflows.
+  Widget _twoColumnGrid(BuildContext context, List<String> links, ColorScheme scheme) {
+    final left = <Widget>[];
+    final right = <Widget>[];
+    for (var i = 0; i < links.length; i++) {
+      final card = Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: _postCard(context, links[i], scheme),
+      );
+      (i.isEven ? left : right).add(card);
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: Column(children: left)),
+        const SizedBox(width: 10),
+        Expanded(child: Column(children: right)),
+      ],
+    );
+  }
+
+  Widget _postCard(BuildContext context, String link, ColorScheme scheme) {
+    final brand = _brandColors[platform] ?? MejlisPalette.emerald;
+    final icon = _icons[platform] ?? FontAwesomeIcons.link;
+
+    final uri = Uri.tryParse(link.startsWith('http') ? link : 'https://$link');
+    final host = uri?.host ?? '';
+    final shortUrl = link
+        .replaceFirst(RegExp(r'^https?://'), '')
+        .replaceFirst(RegExp(r'^www\.'), '');
+
+    return GestureDetector(
+      onTap: () => _open(context, link),
+      child: Container(
+        decoration: BoxDecoration(
+          color: Theme.of(context).cardColor,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: MejlisPalette.gold.withOpacity(0.25)),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Brand band — stands in for the thumbnail we don't fetch.
+              Container(
+                height: 96,
+                width: double.infinity,
+                color: brand.withOpacity(0.10),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    FaIcon(icon, color: brand, size: 30),
+                    const SizedBox(height: 8),
+                    Text(
+                      host.isNotEmpty ? host : 'post',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: brand,
+                        letterSpacing: 0.3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        shortUrl,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          height: 1.25,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Icon(
+                      Icons.open_in_new_rounded,
+                      size: 15,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -947,17 +1138,15 @@ class _LiveFeedState extends State<_LiveFeed> {
   }
 
   // Image shape per platform, so posts keep natural proportions.
+  // (_LiveFeed only serves YouTube and Telegram now — TikTok / Instagram /
+  // Facebook use the manual post-link cards of _ManualPosts.)
   double get _imageAspect {
     switch (widget.platform) {
       case 'youtube':   return 16 / 9;
-      case 'instagram': return 4 / 5;
-      case 'tiktok':    return 3 / 4;
       case 'telegram':  return 4 / 3;
-      default:          return 1; // facebook
+      default:          return 1;
     }
   }
-
-  bool get _useGrid => const {'instagram', 'tiktok', 'facebook'}.contains(widget.platform);
 
   @override
   void initState() {
@@ -1012,13 +1201,7 @@ class _LiveFeedState extends State<_LiveFeed> {
     final scheme = Theme.of(context).colorScheme;
 
     if (_sources.isEmpty) {
-      final needsFeedUrl = const {'tiktok', 'instagram', 'facebook'}.contains(widget.platform);
-      if (needsFeedUrl && social.isAdmin) {
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 18),
-          child: _SetupHintCard(isAdmin: true, text: 'feedUrlHint'.tr),
-        );
-      }
+      // No channel link configured for this platform yet.
       return const SizedBox.shrink();
     }
 
@@ -1050,8 +1233,6 @@ class _LiveFeedState extends State<_LiveFeed> {
           itemBuilder: (_, i) => _card(current.items[i], 240, scheme),
         ),
       );
-    } else if (_useGrid) {
-      body = _grid(current.items, scheme);
     } else {
       // Telegram: full-width list
       body = Column(
@@ -1126,28 +1307,6 @@ class _LiveFeedState extends State<_LiveFeed> {
           );
         },
       ),
-    );
-  }
-
-  /// Two-column layout: cards keep their natural height, nothing overflows.
-  Widget _grid(List<FeedItem> list, ColorScheme scheme) {
-    final items = list.take(20).toList();
-    final left = <Widget>[];
-    final right = <Widget>[];
-    for (var i = 0; i < items.length; i++) {
-      final card = Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: _card(items[i], double.infinity, scheme, titleLines: 3),
-      );
-      (i.isEven ? left : right).add(card);
-    }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(child: Column(children: left)),
-        const SizedBox(width: 10),
-        Expanded(child: Column(children: right)),
-      ],
     );
   }
 

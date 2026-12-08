@@ -980,6 +980,13 @@ const Map<String, String> omET = {
   "ourYouTubeChannel": "Kanaalii YouTube keenya",
   "tapToVisitChannel": "Kanaalii daawwachuuf mallattoo cuqaasi",
   "latestUploads": "Olkaa'insa haaraa",
+  "latestPosts": "Maxxansawwan haaraa",
+  "manualPostsSetup": "Maxxansawwan haaraa — TikTok · Instagram · Facebook",
+  "manualPostsSetupHint": "Hidhaa maxxansa tokko tokko mul'isiisu barbaadu ta'eti aggabii. Hidhaan hundinuun Meediya Haab keessatti kaardii ta'ee mul'ata; tuqamee appii isaa bana — tajaajila feed alaa hin fayyadamanu. Yoo duure, kutni kun hin mul'atu.",
+  "manualPostsHint": "Hidhaalee maxxansa sirna kanaa amma hin makamne. Hidhaalee Miidiyaa Hawaasaa keessatti dabalaa.",
+  "TikTok post links": "Hidhaalee maxxansa TikTok",
+  "Instagram post links": "Hidhaalee maxxansa Instagram",
+  "Facebook post links": "Hidhaalee maxxansa Facebook",
   "youtubeFeedError":
   "Viidiyoo kanaalii fe'uun hin danda'amne. Walqunnamtii, furtuu API fi maqaa kanaalaa mirkaneessi.",
   "noVideosYet": "Amma viidiyoon hin maxxanfamne.",
