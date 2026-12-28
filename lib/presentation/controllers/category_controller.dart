@@ -1,10 +1,11 @@
+import '../../core/startup/lazy_load.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../core/utils/helpers.dart';
 import '../../data/models/category_model.dart';
 import '../../data/services/google_sheets_service.dart';
 
-class CategoryController extends GetxController {
+class CategoryController extends GetxController with LazyLoadMixin {
   final GoogleSheetsService _sheets = GoogleSheetsService();
 
   // Initialize directly to prevent LateInitializationError
@@ -39,9 +40,9 @@ class CategoryController extends GetxController {
 
   static CategoryController get to {
     if (Get.isRegistered<CategoryController>()) {
-      return Get.find<CategoryController>();
+      return Get.find<CategoryController>()..ensureLoaded();
     }
-    return Get.put(CategoryController(), permanent: true);
+    return Get.put(CategoryController(), permanent: true)..ensureLoaded();
   }
 
   @override
@@ -55,8 +56,11 @@ class CategoryController extends GetxController {
     descriptionController.addListener(() {
       categoryDescription.value = descriptionController.text;
     });
+  }
 
-    loadCategories();
+  @override
+  Future<void> performInitialLoad() async {
+    await loadCategories();
   }
 
   @override

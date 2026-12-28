@@ -1,4 +1,5 @@
 import 'package:get/get.dart';
+import '../../core/startup/lazy_load.dart';
 import 'package:smart_stock/presentation/controllers/zakat_controller.dart';
 import '../../data/services/google_sheets_service.dart';
 import '../../data/services/shared_preferences_service.dart';
@@ -8,7 +9,7 @@ import '../../data/models/purchase_model.dart';
 import 'auth_controller.dart';
 import 'debt_controller.dart';
 
-class DashboardController extends GetxController {
+class DashboardController extends GetxController with LazyLoadMixin {
   final SharedPreferencesService _prefs = SharedPreferencesService();
   final GoogleSheetsService _sheets = GoogleSheetsService();
 
@@ -32,16 +33,28 @@ class DashboardController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    loadStoreInfo();
+    // Cheap, synchronous: branding from local storage so the very first
+    // frame already shows the right name / colour / currency.
+    storeName.value = _prefs.getString('storeName') ?? 'Smart Stock';
+    storeLogo.value = _prefs.getString('storeLogo') ?? '';
+    themeColor.value = _prefs.getString('themeColor') ?? '#2196F3';
+    currency.value = _prefs.getString('currency') ?? 'ETB';
+    zakatEnabled.value = _prefs.isZakatEnabled();
+  }
+
+  @override
+  Future<void> performInitialLoad() async {
+    final store = loadStoreInfo();
 
     // Customers never see Sales/Purchases/Low-stock analytics — pulling
     // that data for every customer session wastes a Google Sheets round
-    // trip (and API quota) on data they'll never use. Only fetch it for
-    // the admin.
+    // trip (and API quota) on data they'll never use. Only the admin
+    // fetches it.
     if (AuthController.to.isAdmin) {
-      loadDashboardData();
+      await Future.wait([store, loadDashboardData()]);
     } else {
       isLoading.value = false;
+      await store;
     }
   }
 

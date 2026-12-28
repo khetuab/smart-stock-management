@@ -708,8 +708,8 @@ class _NextHero extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Color(0xFF1C1C1C),
-            Color(0xFF0D0D0D),
+            Color(0xFF35190B),
+            Color(0xFF240E04),
           ],
         )
             : MejlisPalette.emeraldGradient,

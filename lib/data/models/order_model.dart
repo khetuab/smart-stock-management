@@ -24,6 +24,11 @@ class Order {
   final String updatedAt;
   final List<OrderMessage> messages;
 
+  // Salesperson handling this order ('' = nobody yet / store owner). It is NOT
+  // a column of the Orders sheet — it is merged in from the separate
+  // `OrderAssignments` sheet when orders are loaded.
+  final String assignedTo;
+
   Order({
     this.id = '',
     required this.productId,
@@ -40,6 +45,7 @@ class Order {
     this.createdAt = '',
     this.updatedAt = '',
     this.messages = const [],
+    this.assignedTo = '',
   });
 
   Map<String, dynamic> toMap() {
@@ -59,6 +65,7 @@ class Order {
       'createdAt': createdAt,
       'updatedAt': updatedAt,
       'messages': messages.map((m) => m.toMap()).toList(),
+      'assignedTo': assignedTo,
     };
   }
 
@@ -83,6 +90,7 @@ class Order {
           ?.map((m) => OrderMessage.fromMap(m as Map<String, dynamic>))
           .toList() ??
           [],
+      assignedTo: map['assignedTo']?.toString() ?? '',
     );
   }
 
@@ -102,6 +110,7 @@ class Order {
     String? createdAt,
     String? updatedAt,
     List<OrderMessage>? messages,
+    String? assignedTo,
   }) {
     return Order(
       id: id ?? this.id,
@@ -119,9 +128,11 @@ class Order {
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       messages: messages ?? this.messages,
+      assignedTo: assignedTo ?? this.assignedTo,
     );
   }
 
+  bool get isAssigned => assignedTo.trim().isNotEmpty;
   bool get isPending => status == 'pending';
   bool get isApproved => status == 'approved';
   bool get isCompleted => status == 'completed';

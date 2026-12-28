@@ -44,7 +44,8 @@ class SheetHeaderInitializer {
       'customerName',
       'customerPhone',
       'amountPaid',
-      'listedPrice'
+      'listedPrice',
+      'soldBy'
     ],
     'Purchases': [
       'id',
@@ -86,12 +87,16 @@ class SheetHeaderInitializer {
         // Fetch existing headers/first row from sheet
         final existingHeaders = await _sheets.getHeaders(sheetName);
 
-        if (existingHeaders == null || existingHeaders.isEmpty) {
+        if (existingHeaders.isEmpty) {
           // Sheet has no headers — insert them into the first row
           await _sheets.insertHeaders(sheetName, requiredHeaders);
           debugPrint('Added headers to sheet: $sheetName');
         }
       }
+
+      // Columns added in later app versions, appended to existing sheets
+      // without touching any data row.
+      await _sheets.ensureColumns('Sales', ['soldBy']);
     } catch (e) {
       debugPrint('Error initializing sheet headers: $e');
     }

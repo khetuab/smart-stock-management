@@ -49,7 +49,7 @@ class OrderChatScreen extends GetView<OrderController> {
               Text(order?.productName ?? 'Chat'.tr, style: const TextStyle(fontSize: 16)),
               if (order != null)
                 Text(
-                  auth.isAdmin ? order.customerName : 'Admin'.tr,
+                  auth.isStaff ? order.customerName : 'Admin'.tr,
                   style: const TextStyle(fontSize: 12, fontWeight: FontWeight.normal),
                 ),
             ],
@@ -80,7 +80,7 @@ class OrderChatScreen extends GetView<OrderController> {
                   // That fixed-role version was the bug: a customer's
                   // own messages were rendering on the left, same as
                   // Telegram would never do for your own messages.
-                  final isMe = auth.isAdmin ? message.isAdmin : !message.isAdmin;
+                  final isMe = controller.isOwnMessage(message);
                   final seenByOther = message.isAdmin ? message.seenByCustomer : message.seenByAdmin;
 
                   return _MessageBubble(

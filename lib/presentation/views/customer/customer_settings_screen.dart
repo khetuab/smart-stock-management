@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import '../../../app/routes/app_routes.dart';
+import '../../../app/themes/app_theme.dart';
 import '../../controllers/auth_controller.dart';
 import '../../controllers/dashboard_controller.dart';
 import '../../controllers/theme_controller.dart';
@@ -119,7 +120,11 @@ class CustomerSettingsScreen extends StatelessWidget {
                     child: Obx(
                           () => Row(
                         children: [
-                          const _ProfileAvatar(size: 52),
+                          const Icon(
+                            Icons.waving_hand_rounded,
+                            size: 30,
+                            color: MejlisPalette.goldLight,
+                          ),
                           const SizedBox(width: 14),
                           Expanded(
                             child: Column(

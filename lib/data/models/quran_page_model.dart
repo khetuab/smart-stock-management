@@ -85,9 +85,9 @@ class TranslationEdition {
 }
 
 const List<TranslationEdition> availableTranslations = [
-  TranslationEdition('en.sahih', 'English — Saheeh International', 'English'),
-  TranslationEdition('am.sadiq', 'Amharic — ሳዲቅ & ሳኒ ሐቢብ', 'አማርኛ'),
-  TranslationEdition('ar.muyassar', 'Arabic — Muyassar Tafsir', 'العربية'),
+  // TranslationEdition('en.sahih', 'English — Saheeh International', 'English'),
+  // TranslationEdition('am.sadiq', 'Amharic — ሳዲቅ & ሳኒ ሐቢብ', 'አማርኛ'),
+  // TranslationEdition('ar.muyassar', 'Arabic — Muyassar Tafsir', 'العربية'),
 ];
 
 /// Reciters offered for audio recitation (all verified audio editions on

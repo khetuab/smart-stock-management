@@ -93,30 +93,46 @@ class MushafLine {
   final List<MushafLineSegment> segments;
   final String? bannerText;
 
-  const MushafLine.text(this.segments)
+  /// true → draw centred instead of stretched (last line of a surah).
+  final bool centered;
+
+  const MushafLine.text(this.segments, {this.centered = false})
       : kind = MushafLineKind.text,
         bannerText = null;
 
   const MushafLine.banner(this.bannerText)
       : kind = MushafLineKind.surahBanner,
-        segments = const [];
+        segments = const [],
+        centered = false;
 
   const MushafLine.bismillah()
       : kind = MushafLineKind.bismillah,
         segments = const [],
-        bannerText = null;
+        bannerText = null,
+        centered = true;
 
   const MushafLine.blank()
       : kind = MushafLineKind.blank,
         segments = const [],
-        bannerText = null;
+        bannerText = null,
+        centered = false;
 }
 
-/// A fully laid-out mushaf page: always exactly [linesPerPage] lines
-/// (short pages — e.g. page 1, page 604 — are padded with blank lines).
+// ---------------------------------------------------------------------
+// Lines / Page
+// ---------------------------------------------------------------------
+
+/// A fully laid-out mushaf page. Normal pages have exactly [linesPerPage]
+/// lines; the first two pages of the Madani mushaf (Al-Fatihah and the
+/// opening of Al-Baqarah) have only [shortPageLines].
 class MushafPage {
   static const int linesPerPage = 15;
+  static const int shortPageLines = 8;
   static const int totalPages = 604;
+
+  /// Number of printed lines on [pageNumber].
+  static int linesFor(int pageNumber) =>
+      (pageNumber == 1 || pageNumber == 2) ? shortPageLines : linesPerPage;
 
   final int pageNumber;
   final int juzNumber;
@@ -138,9 +154,14 @@ class MushafPage {
 class _Token {
   final MushafAyah ayah;
   final String word;
+  final int weight; // visual width ≈ number of base letters
   bool isAyahEnd;
-  _Token({required this.ayah, required this.word, this.isAyahEnd = false});
+  _Token({required this.ayah, required this.word, this.isAyahEnd = false})
+      : weight = _letterWeight(word);
 }
+
+final RegExp _diacritics = RegExp(r'[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]');
+int _letterWeight(String w) => math.max(1, w.replaceAll(_diacritics, '').length) + 1;
 
 enum _BlockKind { words, banner, bismillah }
 
@@ -148,6 +169,9 @@ class _Block {
   final _BlockKind kind;
   final List<_Token> tokens;
   final String? bannerText;
+
+  /// A words-block that finishes a surah (the last line is shorter + centred).
+  bool endsSurah = false;
 
   _Block.words(this.tokens)
       : kind = _BlockKind.words,
@@ -159,34 +183,48 @@ class _Block {
       : kind = _BlockKind.bismillah,
         tokens = const [],
         bannerText = null;
+
+  int get weight => tokens.fold<int>(0, (s, t) => s + t.weight);
 }
 
-const List<String> _basmalahVariants = [
-  'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
-  'بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ',
-];
+/// Arabic with every mark removed and the letter variants unified, so the
+/// Bismillah is recognised whatever Unicode spelling the API uses.
+String _plainArabic(String w) => w
+    .replaceAll(RegExp(r'[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640\u200C-\u200F\uFEFF]'), '')
+    .replaceAll('\u0671', '\u0627') // alef wasla -> alef
+    .replaceAll('\u0622', '\u0627')
+    .replaceAll('\u0649', '\u064A');
 
-/// Splits the ayahs of one mushaf page into exactly [MushafPage.linesPerPage]
-/// lines.
+const String _basmalahPlain = 'بسم الله الرحمن الرحيم';
+
+/// If [text] starts with the Bismillah (any spelling), returns the text
+/// WITHOUT it; otherwise returns null.
+String? _stripBasmalah(String text) {
+  final words = text.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+  if (words.length < 4) return null;
+  final head = words.take(4).map(_plainArabic).join(' ');
+  if (head != _basmalahPlain) return null;
+  return words.skip(4).join(' ');
+}
+
+bool _isKnownSurahEnd(MushafAyah a) =>
+    (a.surahNumber == 1 && a.numberInSurah == 7) ||
+        (a.surahNumber == 114 && a.numberInSurah == 6);
+
+/// Splits the ayahs of one mushaf page into exactly
+/// `MushafPage.linesFor(page)` lines (8 for pages 1–2, otherwise 15).
 ///
-/// WHAT THIS DOES AND DOESN'T DO:
-/// Every free, keyless Quran API (Al-Quran Cloud included) can tell you
-/// *which ayahs belong on page N* of the standard 604-page Madani mushaf —
-/// that boundary is exact and matches a printed mushaf. None of them can
-/// tell you *which words sit on which of that page's 15 printed lines*,
-/// because that data is tied to the Saudi King Fahd Complex's proprietary
-/// per-page glyph fonts (QCF), which aren't freely redistributable.
-///
-/// So: page *boundaries* here are exact. Line *breaks within* a page are a
-/// deliberate, even, word-count approximation — visually a real 15-line
-/// mushaf page, but not a pixel-identical reproduction of one specific
-/// printed edition. Surah banners and the Bismillah are detected and given
-/// their own centered line, same as in print.
+/// Page *boundaries* are exact (they come from the API). Line breaks inside
+/// a page are balanced by visual width (letter count), so all lines come out
+/// about equally wide; the last line of a surah is made shorter and centred,
+/// like in print. Surah banners and the Bismillah get their own line.
 List<MushafLine> layOutPageLines(List<MushafAyah> ayahs) {
+  final lineCount = MushafPage.linesFor(ayahs.isEmpty ? 0 : ayahs.first.page);
   if (ayahs.isEmpty) {
-    return List.generate(MushafPage.linesPerPage, (_) => const MushafLine.blank());
+    return List.generate(lineCount, (_) => const MushafLine.blank());
   }
 
+  // 1) Split the page into blocks: banner / bismillah / runs of words.
   final blocks = <_Block>[];
   List<_Token> currentRun = [];
 
@@ -210,12 +248,10 @@ List<MushafLine> layOutPageLines(List<MushafAyah> ayahs) {
           blocks.add(_Block.bismillah());
           text = '';
         } else {
-          for (final v in _basmalahVariants) {
-            if (text.startsWith(v)) {
-              blocks.add(_Block.bismillah());
-              text = text.substring(v.length).trim();
-              break;
-            }
+          final rest = _stripBasmalah(text);
+          if (rest != null) {
+            blocks.add(_Block.bismillah());
+            text = rest;
           }
         }
       }
@@ -230,56 +266,119 @@ List<MushafLine> layOutPageLines(List<MushafAyah> ayahs) {
   }
   flushRun();
 
-  final forcedCount = blocks.where((b) => b.kind != _BlockKind.words).length;
+  // 2) Which word-blocks finish a surah?
+  for (int i = 0; i < blocks.length; i++) {
+    final b = blocks[i];
+    if (b.kind != _BlockKind.words) continue;
+    final next = i + 1 < blocks.length ? blocks[i + 1] : null;
+    if ((next != null && next.kind == _BlockKind.banner) ||
+        (next == null && _isKnownSurahEnd(b.tokens.last.ayah))) {
+      b.endsSurah = true;
+    }
+  }
+
+  // 3) Share the free lines between the word blocks (largest remainder).
+  final forced = blocks.where((b) => b.kind != _BlockKind.words).length;
   final wordBlocks = blocks.where((b) => b.kind == _BlockKind.words).toList();
-  final totalWords = wordBlocks.fold<int>(0, (sum, b) => sum + b.tokens.length);
-  final availableTextLines =
-  (MushafPage.linesPerPage - forcedCount).clamp(1, MushafPage.linesPerPage);
+  final available = (lineCount - forced).clamp(wordBlocks.isEmpty ? 0 : 1, lineCount);
+  final alloc = _allocateLines(wordBlocks, available);
 
+  // 4) Build the lines.
   final lines = <MushafLine>[];
-  int textLinesUsed = 0;
-
+  int wb = 0;
   for (final block in blocks) {
     if (block.kind == _BlockKind.banner) {
       lines.add(MushafLine.banner(block.bannerText));
-      continue;
-    }
-    if (block.kind == _BlockKind.bismillah) {
+    } else if (block.kind == _BlockKind.bismillah) {
       lines.add(const MushafLine.bismillah());
-      continue;
-    }
-
-    final remainingSlots = (availableTextLines - textLinesUsed).clamp(1, availableTextLines);
-    final linesForThisBlock = totalWords == 0
-        ? 1
-        : math
-        .max(1, (block.tokens.length / totalWords * availableTextLines).round())
-        .clamp(1, remainingSlots);
-
-    final perLine = (block.tokens.length / linesForThisBlock).ceil().clamp(1, block.tokens.length);
-    int i = 0;
-    for (int lineNo = 0; lineNo < linesForThisBlock && i < block.tokens.length; lineNo++) {
-      final isLast = lineNo == linesForThisBlock - 1;
-      final end = isLast ? block.tokens.length : math.min(i + perLine, block.tokens.length);
-      lines.add(MushafLine.text(_toSegments(block.tokens.sublist(i, end))));
-      textLinesUsed++;
-      i = end;
+    } else {
+      final parts = _partition(block.tokens, alloc[wb++], shortLast: block.endsSurah);
+      for (int p = 0; p < parts.length; p++) {
+        final isLast = p == parts.length - 1;
+        lines.add(MushafLine.text(
+          _toSegments(parts[p]),
+          centered: block.endsSurah && isLast && parts.length > 1,
+        ));
+      }
     }
   }
 
-  while (lines.length < MushafPage.linesPerPage) {
+  // 5) Pad (rare) or merge overflow (rare) so the count is exact.
+  while (lines.length < lineCount) {
     lines.add(const MushafLine.blank());
   }
-  if (lines.length > MushafPage.linesPerPage) {
-    // Extremely rare fallback (a page with many short surah starts): merge
-    // the overflow into the final line rather than silently dropping text.
-    final overflow = lines.sublist(MushafPage.linesPerPage - 1);
+  if (lines.length > lineCount) {
+    final overflow = lines.sublist(lineCount - 1);
     final merged = overflow.expand((l) => l.segments).toList();
-    lines.removeRange(MushafPage.linesPerPage - 1, lines.length);
+    lines.removeRange(lineCount - 1, lines.length);
     lines.add(MushafLine.text(merged));
   }
-
   return lines;
+}
+
+/// Gives every word block at least one line and distributes the rest by
+/// width. A block never gets more lines than it has words.
+List<int> _allocateLines(List<_Block> blocks, int total) {
+  final n = blocks.length;
+  if (n == 0) return const [];
+  final alloc = List<int>.filled(n, 1);
+  int left = total - n;
+  final sum = blocks.fold<int>(0, (s, b) => s + b.weight);
+  if (left <= 0 || sum == 0) return alloc;
+
+  final ideal = [for (final b in blocks) b.weight / sum * total];
+  while (left > 0) {
+    int best = -1;
+    double bestGap = -1e9;
+    for (int i = 0; i < n; i++) {
+      if (alloc[i] >= blocks[i].tokens.length) continue;
+      final gap = ideal[i] - alloc[i];
+      if (gap > bestGap) {
+        bestGap = gap;
+        best = i;
+      }
+    }
+    if (best == -1) break;
+    alloc[best]++;
+    left--;
+  }
+  return alloc;
+}
+
+/// Cuts [tokens] into [lines] groups of about equal visual width.
+/// With [shortLast] the final group gets ~60 % of a normal line.
+List<List<_Token>> _partition(List<_Token> tokens, int lines, {bool shortLast = false}) {
+  lines = lines.clamp(1, tokens.length);
+  final weights = List<double>.filled(lines, 1.0);
+  if (shortLast && lines >= 2) weights[lines - 1] = 0.6;
+  final totalW = weights.fold<double>(0, (a, b) => a + b);
+  final totalChars = tokens.fold<int>(0, (s, t) => s + t.weight);
+
+  final out = <List<_Token>>[];
+  int i = 0;
+  int cumChars = 0;
+  double cumW = 0;
+  for (int l = 0; l < lines; l++) {
+    cumW += weights[l];
+    final start = i;
+    if (l == lines - 1) {
+      i = tokens.length;
+    } else {
+      final target = cumW / totalW * totalChars;
+      final remainingLines = lines - l - 1;
+      while (i < tokens.length - remainingLines &&
+          cumChars + tokens[i].weight / 2 <= target) {
+        cumChars += tokens[i].weight;
+        i++;
+      }
+      if (i == start) {
+        cumChars += tokens[i].weight;
+        i++;
+      }
+    }
+    out.add(tokens.sublist(start, i));
+  }
+  return out;
 }
 
 List<MushafLineSegment> _toSegments(List<_Token> tokens) {
@@ -290,7 +389,8 @@ List<MushafLineSegment> _toSegments(List<_Token> tokens) {
 
   void flush() {
     if (currentAyah != null && buffer.isNotEmpty) {
-      segments.add(MushafLineSegment(ayah: currentAyah!, words: buffer.join(' '), endsAyahHere: endsHere));
+      segments.add(MushafLineSegment(
+          ayah: currentAyah!, words: buffer.join(' '), endsAyahHere: endsHere));
     }
     buffer.clear();
     endsHere = false;

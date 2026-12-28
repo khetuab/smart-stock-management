@@ -3,14 +3,14 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
-/// ETHIOSADAT MEJLIS — BLACK, WHITE & GOLD DESIGN SYSTEM
-/// Deep black, clean white, and elegant golden accents.
+/// ETHIO SADAT — CHOCOLATE, GOLD & CREAM DESIGN SYSTEM
+/// Based on the new logo: dark chocolate brown, luxury gold, warm cream.
 /// Variable names and public API remain unchanged.
 /// ─────────────────────────────────────────────────────────────────────────
 
 class AppTheme {
-  /// Main brand color.
-  static const Color defaultSeed = Color(0xFF0D0D0D);
+  /// Main brand color (dark chocolate).
+  static const Color defaultSeed = MejlisPalette.chocolate;
 
   // Semantic colors
   static const Color success = Color(0xFF16A34A);
@@ -19,23 +19,24 @@ class AppTheme {
   static const Color info = Color(0xFF0284C7);
 
   static ThemeData light({Color? seedColor}) {
-    final primary = defaultSeed;
-    final gold = MejlisPalette.gold;
+    const primary = MejlisPalette.chocolate;
+    const gold = MejlisPalette.gold;
 
     final scheme = ColorScheme.light(
       primary: primary,
       secondary: gold,
       tertiary: MejlisPalette.goldDark,
-      surface: const Color(0xFFFFFFFF),
-      background: const Color(0xFFF8F7F3),
+      surface: MejlisPalette.creamSoft,
+      background: MejlisPalette.cream,
       error: error,
-      onPrimary: Colors.white,
-      onSecondary: const Color(0xFF0D0D0D),
+      onPrimary: MejlisPalette.cream,
+      onSecondary: MejlisPalette.chocolate,
       onTertiary: Colors.white,
-      onSurface: const Color(0xFF1A1A1A),
-      onBackground: const Color(0xFF1A1A1A),
+      onSurface: MejlisPalette.chocolate,
+      onBackground: MejlisPalette.chocolate,
       onError: Colors.white,
-      surfaceContainerHighest: const Color(0xFFF0EEE6),
+      outline: MejlisPalette.mutedGold,
+      surfaceContainerHighest: const Color(0xFFEFDFC4),
     );
 
     final textTheme = GoogleFonts.poppinsTextTheme(
@@ -53,26 +54,26 @@ class AppTheme {
 
       appBarTheme: AppBarTheme(
         backgroundColor: primary,
-        foregroundColor: Colors.white,
+        foregroundColor: MejlisPalette.cream,
         elevation: 0,
         centerTitle: false,
         systemOverlayStyle: SystemUiOverlayStyle.light,
         titleTextStyle: GoogleFonts.marcellus(
           fontSize: 20,
           fontWeight: FontWeight.w700,
-          color: Colors.white,
+          color: MejlisPalette.goldLight,
           letterSpacing: 0.4,
         ),
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: const IconThemeData(color: MejlisPalette.goldLight),
       ),
 
       cardTheme: CardThemeData(
-        color: const Color(0xFFFFFFFF),
+        color: MejlisPalette.creamSoft,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
           side: BorderSide(
-            color: gold.withOpacity(0.3),
+            color: MejlisPalette.mutedGold.withOpacity(0.45),
             width: 1,
           ),
         ),
@@ -81,22 +82,22 @@ class AppTheme {
 
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: const Color(0xFFF8F7F3),
+        fillColor: MejlisPalette.creamSoft,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(
-            color: Color(0xFFE6E2D6),
+          borderSide: BorderSide(
+            color: MejlisPalette.mutedGold.withOpacity(0.5),
           ),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(
-            color: Color(0xFFE6E2D6),
+          borderSide: BorderSide(
+            color: MejlisPalette.mutedGold.withOpacity(0.5),
           ),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(
+          borderSide: const BorderSide(
             color: gold,
             width: 2,
           ),
@@ -110,14 +111,14 @@ class AppTheme {
           vertical: 14,
         ),
         labelStyle: GoogleFonts.poppins(
-          color: const Color(0xFF7A7667),
+          color: MejlisPalette.mutedGold,
         ),
       ),
 
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: primary,
-          foregroundColor: Colors.white,
+          backgroundColor: gold,
+          foregroundColor: MejlisPalette.chocolate,
           padding: const EdgeInsets.symmetric(
             horizontal: 24,
             vertical: 14,
@@ -143,9 +144,7 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
-          side: BorderSide(
-            color: gold.withOpacity(0.6),
-          ),
+          side: const BorderSide(color: MejlisPalette.mutedGold),
           textStyle: GoogleFonts.poppins(
             fontSize: 15,
             fontWeight: FontWeight.w600,
@@ -154,9 +153,9 @@ class AppTheme {
       ),
 
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
-        backgroundColor: const Color(0xFFFFFFFF),
+        backgroundColor: MejlisPalette.creamSoft,
         selectedItemColor: MejlisPalette.goldDark,
-        unselectedItemColor: const Color(0xFF9C9A92),
+        unselectedItemColor: MejlisPalette.mutedGold,
         selectedLabelStyle: GoogleFonts.poppins(
           fontSize: 11,
           fontWeight: FontWeight.w600,
@@ -173,23 +172,23 @@ class AppTheme {
           borderRadius: BorderRadius.circular(10),
         ),
         side: BorderSide(
-          color: gold.withOpacity(0.4),
+          color: MejlisPalette.mutedGold.withOpacity(0.6),
         ),
       ),
 
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: const Color(0xFF1A1A1A),
-        contentTextStyle: GoogleFonts.poppins(color: Colors.white),
+        backgroundColor: MejlisPalette.chocolate,
+        contentTextStyle: GoogleFonts.poppins(color: MejlisPalette.cream),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
         ),
       ),
 
-      scaffoldBackgroundColor: const Color(0xFFF8F7F3),
+      scaffoldBackgroundColor: MejlisPalette.cream,
 
-      dividerTheme: const DividerThemeData(
-        color: Color(0xFFE9E6DB),
+      dividerTheme: DividerThemeData(
+        color: MejlisPalette.mutedGold.withOpacity(0.35),
         thickness: 1,
         space: 0,
       ),
@@ -197,22 +196,23 @@ class AppTheme {
   }
 
   static ThemeData dark({Color? seedColor}) {
-    final gold = MejlisPalette.goldBright;
+    const gold = MejlisPalette.gold;
 
     final scheme = ColorScheme.dark(
-      primary: MejlisPalette.gold,
-      secondary: gold,
+      primary: gold,
+      secondary: MejlisPalette.goldLight,
       tertiary: MejlisPalette.goldLight,
-      surface: const Color(0xFF161616),
-      background: const Color(0xFF080808),
+      surface: MejlisPalette.chocolateSurface,
+      background: MejlisPalette.chocolate,
       error: error,
-      onPrimary: const Color(0xFF0D0D0D),
-      onSecondary: const Color(0xFF0D0D0D),
-      onTertiary: const Color(0xFF0D0D0D),
-      onSurface: const Color(0xFFF5F3EC),
-      onBackground: const Color(0xFFF5F3EC),
+      onPrimary: MejlisPalette.chocolate,
+      onSecondary: MejlisPalette.chocolate,
+      onTertiary: MejlisPalette.chocolate,
+      onSurface: MejlisPalette.cream,
+      onBackground: MejlisPalette.cream,
       onError: Colors.white,
-      surfaceContainerHighest: const Color(0xFF242424),
+      outline: MejlisPalette.mutedGold,
+      surfaceContainerHighest: const Color(0xFF4A2613),
     );
 
     final textTheme = GoogleFonts.poppinsTextTheme(
@@ -229,27 +229,27 @@ class AppTheme {
       textTheme: textTheme,
 
       appBarTheme: AppBarTheme(
-        backgroundColor: const Color(0xFF0F0F0F),
-        foregroundColor: Colors.white,
+        backgroundColor: MejlisPalette.chocolateSurface,
+        foregroundColor: MejlisPalette.cream,
         elevation: 0,
         centerTitle: false,
         systemOverlayStyle: SystemUiOverlayStyle.light,
         titleTextStyle: GoogleFonts.marcellus(
           fontSize: 20,
           fontWeight: FontWeight.w700,
-          color: Colors.white,
+          color: MejlisPalette.goldLight,
           letterSpacing: 0.4,
         ),
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: const IconThemeData(color: MejlisPalette.goldLight),
       ),
 
       cardTheme: CardThemeData(
-        color: const Color(0xFF161616),
+        color: MejlisPalette.chocolateSurface,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
           side: BorderSide(
-            color: gold.withOpacity(0.25),
+            color: MejlisPalette.mutedGold.withOpacity(0.5),
             width: 1,
           ),
         ),
@@ -258,23 +258,23 @@ class AppTheme {
 
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: const Color(0xFF0F0F0F),
+        fillColor: MejlisPalette.chocolateSurface,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(
-            color: Color(0xFF2E2E2E),
+          borderSide: BorderSide(
+            color: MejlisPalette.mutedGold.withOpacity(0.5),
           ),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(
-            color: Color(0xFF2E2E2E),
+          borderSide: BorderSide(
+            color: MejlisPalette.mutedGold.withOpacity(0.5),
           ),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(
-            color: scheme.primary,
+          borderSide: const BorderSide(
+            color: gold,
             width: 2,
           ),
         ),
@@ -287,14 +287,14 @@ class AppTheme {
           vertical: 14,
         ),
         labelStyle: GoogleFonts.poppins(
-          color: const Color(0xFFA8A596),
+          color: MejlisPalette.mutedGold,
         ),
       ),
 
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: scheme.primary,
-          foregroundColor: const Color(0xFF0D0D0D),
+          backgroundColor: gold,
+          foregroundColor: MejlisPalette.chocolate,
           padding: const EdgeInsets.symmetric(
             horizontal: 24,
             vertical: 14,
@@ -312,7 +312,7 @@ class AppTheme {
 
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: scheme.primary,
+          foregroundColor: gold,
           padding: const EdgeInsets.symmetric(
             horizontal: 24,
             vertical: 14,
@@ -321,7 +321,7 @@ class AppTheme {
             borderRadius: BorderRadius.circular(14),
           ),
           side: BorderSide(
-            color: scheme.primary.withOpacity(0.5),
+            color: gold.withOpacity(0.6),
           ),
           textStyle: GoogleFonts.poppins(
             fontSize: 15,
@@ -331,9 +331,9 @@ class AppTheme {
       ),
 
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
-        backgroundColor: const Color(0xFF0F0F0F),
-        selectedItemColor: scheme.primary,
-        unselectedItemColor: const Color(0xFF7D7A6E),
+        backgroundColor: MejlisPalette.chocolateSurface,
+        selectedItemColor: gold,
+        unselectedItemColor: MejlisPalette.mutedGold,
         selectedLabelStyle: GoogleFonts.poppins(
           fontSize: 11,
           fontWeight: FontWeight.w600,
@@ -350,23 +350,23 @@ class AppTheme {
           borderRadius: BorderRadius.circular(10),
         ),
         side: BorderSide(
-          color: gold.withOpacity(0.35),
+          color: MejlisPalette.mutedGold.withOpacity(0.6),
         ),
       ),
 
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: const Color(0xFF242424),
-        contentTextStyle: GoogleFonts.poppins(color: Colors.white),
+        backgroundColor: const Color(0xFF4A2613),
+        contentTextStyle: GoogleFonts.poppins(color: MejlisPalette.cream),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
         ),
       ),
 
-      scaffoldBackgroundColor: const Color(0xFF080808),
+      scaffoldBackgroundColor: MejlisPalette.chocolate,
 
-      dividerTheme: const DividerThemeData(
-        color: Color(0xFF2E2E2E),
+      dividerTheme: DividerThemeData(
+        color: MejlisPalette.mutedGold.withOpacity(0.35),
         thickness: 1,
         space: 0,
       ),
@@ -390,46 +390,54 @@ class AppTheme {
 }
 
 /// ─────────────────────────────────────────────────────────────────────────
-/// MejlisPalette — black, white and gold design language.
-/// Existing variable names are preserved.
+/// MejlisPalette — chocolate, gold and cream design language.
+/// Existing variable names are preserved (they now map to the new palette),
+/// so every screen that already uses them picks up the new look.
 /// ─────────────────────────────────────────────────────────────────────────
 
 class MejlisPalette {
   MejlisPalette._();
 
-  // Main color family (blacks, whites)
-  static const Color emerald = Color(0xFF1C1C1C);
-  static const Color emeraldDeep = Color(0xFF0D0D0D);
-  static const Color emeraldNight = Color(0xFF080808);
-  static const Color ivory = Color(0xFFFFFFFF);
-  static const Color sand = Color(0xFFF8F7F3);
+  // ── New logo palette ───────────────────────────────────────────────────
+  static const Color chocolate = Color(0xFF240E04);        // primary background
+  static const Color chocolateSurface = Color(0xFF35190B); // cards, nav, surfaces
+  static const Color gold = Color(0xFFD6A84F);             // buttons, icons, highlights
+  static const Color goldLight = Color(0xFFF3D27A);        // premium accents, headings
+  static const Color cream = Color(0xFFF7EBD8);            // light text & backgrounds
+  static const Color mutedGold = Color(0xFFA98242);        // borders, secondary details
 
-  // Golden accents
-  static const Color gold = Color(0xFFC9A227);
-  static const Color goldLight = Color(0xFFE6CC7A);
-  static const Color goldBright = Color(0xFFE0B83C);
-  static const Color goldDark = Color(0xFF9A7B12);
+  // Extra helper shades derived from the palette
+  static const Color creamSoft = Color(0xFFFBF3E4);        // light-mode card surface
+  static const Color goldBright = Color(0xFFE6B95A);
+  static const Color goldDark = Color(0xFF8A6A2C);         // readable gold on cream
+
+  // ── Legacy names (kept so existing code keeps working) ─────────────────
+  static const Color emerald = chocolateSurface;
+  static const Color emeraldDeep = chocolate;
+  static const Color emeraldNight = Color(0xFF1A0A03);
+  static const Color ivory = cream;
+  static const Color sand = cream;
 
   /// Signature golden gradient.
   static const LinearGradient goldGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
     colors: [
-      Color(0xFFE6CC7A),
-      Color(0xFFC9A227),
-      Color(0xFF9A7B12),
+      Color(0xFFF3D27A),
+      Color(0xFFD6A84F),
+      Color(0xFFA98242),
     ],
     stops: [0.0, 0.55, 1.0],
   );
 
-  /// Black header gradient.
+  /// Chocolate header gradient.
   static const LinearGradient emeraldGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
     colors: [
-      Color(0xFF2B2B2B),
-      Color(0xFF1C1C1C),
-      Color(0xFF0D0D0D),
+      Color(0xFF4A2613),
+      Color(0xFF35190B),
+      Color(0xFF240E04),
     ],
     stops: [0.0, 0.5, 1.0],
   );
@@ -439,9 +447,9 @@ class MejlisPalette {
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
     colors: [
-      Color(0xFFF2DE9B),
-      Color(0xFFE0B83C),
-      Color(0xFFB8941F),
+      Color(0xFFF3D27A),
+      Color(0xFFD6A84F),
+      Color(0xFFB88E3E),
     ],
     stops: [0.0, 0.55, 1.0],
   );

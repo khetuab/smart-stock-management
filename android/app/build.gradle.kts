@@ -34,7 +34,7 @@ android {
         applicationId = "com.tixolve.smart_stocks_ts"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
-        versionCode = 23
+        versionCode = 24
         versionName = flutter.versionName
     }
 

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -6,30 +8,26 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../app/themes/app_theme.dart';
 import '../../../data/models/quran_mushaf_models.dart';
 import '../../controllers/quran_mushaf_controller.dart';
-import '../../widgets/mejlis_kit.dart';
-import '../../widgets/quran_ornaments.dart' hide OrnamentDivider;
+import '../../widgets/quran_ornaments.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
-///  QURAN MUSHAF — "printed book" redesign (604 pages · 15 lines)
+///  QURAN MUSHAF — printed-book reader (604 pages · 15 lines)
 ///
-///   • Real book-page feel: double gold frame, corner stars, a soft spine
-///     shadow that alternates sides on odd/even pages, juz + surah header,
-///     star page-number footer
-///   • Every one of the 15 lines is stretched edge to edge (true
-///     justification) and always fits the page: no inner scrolling
-///   • Surah banners are emerald cartouches; Bismillah is centred
-///   • Pages tilt and fade slightly as you swipe
-///   • Tap any word → ayah sheet (Arabic + translation + copy)
-///   • Bottom dock with a page scrubber you can drag through all 604 pages
-///   • Jump sheet: page / searchable surah list / juz grid
-///   • Skeleton page while loading, light · sepia · dark aware
+///   • One font size per page: it is measured so the WIDEST line fits, so
+///     every line on a page has the same size (no more jumping sizes).
+///   • Lines are justified edge to edge; the last line of a surah is centred.
+///   • Special pages: Al-Fatihah (p.1) and the start of Al-Baqarah (p.2) have
+///     8 lines in the Madani mushaf — they are shown larger and centred
+///     vertically, exactly like the print.
+///   • Chocolate · gold · cream palette, light / sepia / dark aware.
+///   • Arabic only (no translation / tafsir).
 /// ─────────────────────────────────────────────────────────────────────────
 
 // ═════════════════════════════ TONE ═════════════════════════════
 
 class _Tone {
   final bool dark;
-  final Color bg, paper, ink, inkSoft, ornament, accent;
+  final Color bg, paper, ink, inkSoft, ornament, accent, card;
   const _Tone({
     required this.dark,
     required this.bg,
@@ -38,6 +36,7 @@ class _Tone {
     required this.inkSoft,
     required this.ornament,
     required this.accent,
+    required this.card,
   });
 
   static _Tone of(BuildContext context, {required bool sepia}) {
@@ -45,36 +44,41 @@ class _Tone {
     if (isDark) {
       return _Tone(
         dark: true,
-        bg: const Color(0xFF0A130F),
-        paper: const Color(0xFF101C16),
-        ink: const Color(0xFFEDE7D6),
-        inkSoft: const Color(0xFFB4AE9D),
-        ornament: MejlisPalette.gold.withOpacity(0.07),
+        bg: MejlisPalette.chocolate,
+        paper: const Color(0xFF2B1308),
+        ink: MejlisPalette.cream,
+        inkSoft: const Color(0xFFC9B08A),
+        ornament: MejlisPalette.gold.withOpacity(0.06),
         accent: MejlisPalette.gold,
+        card: MejlisPalette.chocolateSurface,
       );
     }
     if (sepia) {
       return _Tone(
         dark: false,
-        bg: const Color(0xFFEADCB8),
-        paper: const Color(0xFFF3E7CE),
-        ink: const Color(0xFF3B2E1E),
-        inkSoft: const Color(0xFF7A6850),
+        bg: const Color(0xFFE9D7B0),
+        paper: const Color(0xFFF3E4C2),
+        ink: const Color(0xFF3A230F),
+        inkSoft: const Color(0xFF7C6240),
         ornament: MejlisPalette.goldDark.withOpacity(0.08),
         accent: MejlisPalette.goldDark,
+        card: const Color(0xFFF8EDD3),
       );
     }
     return _Tone(
       dark: false,
-      bg: const Color(0xFFF7F1E3),
-      paper: const Color(0xFFFFFDF8),
-      ink: const Color(0xFF1C1C1C),
-      inkSoft: const Color(0xFF5E6A62),
+      bg: MejlisPalette.cream,
+      paper: const Color(0xFFFFFAEF),
+      ink: MejlisPalette.chocolate,
+      inkSoft: const Color(0xFF7A5C3E),
       ornament: MejlisPalette.goldDark.withOpacity(0.07),
       accent: MejlisPalette.goldDark,
+      card: MejlisPalette.creamSoft,
     );
   }
 }
+
+const Color _onGold = Color(0xFF240E04);
 
 /// Global ayah number currently open in the ayah sheet (tinted on the page).
 final ValueNotifier<int?> _highlightedAyah = ValueNotifier<int?>(null);
@@ -173,7 +177,8 @@ class _Header extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
                     child: Obx(() {
                       final page = controller.pages[controller.currentPage.value];
-                      final first = (page != null && page.ayahs.isNotEmpty) ? page.ayahs.first : null;
+                      final first =
+                      (page != null && page.ayahs.isNotEmpty) ? page.ayahs.first : null;
                       final sub = [
                         if (first != null) first.surahNameEnglish,
                         if (page != null) '${'juz'.tr} ${page.juzNumber}',
@@ -192,7 +197,7 @@ class _Header extends StatelessWidget {
                                   overflow: TextOverflow.ellipsis,
                                   textDirection: TextDirection.rtl,
                                   style: GoogleFonts.amiriQuran(
-                                    fontSize: 24,
+                                    fontSize: 20,
                                     fontWeight: FontWeight.bold,
                                     color: tone.accent,
                                     height: 1.35,
@@ -203,6 +208,7 @@ class _Header extends StatelessWidget {
                               Icon(Icons.expand_more_rounded, size: 20, color: tone.accent),
                             ],
                           ),
+                          const SizedBox(height: 8),
                           Text(
                             sub,
                             maxLines: 1,
@@ -349,24 +355,24 @@ class _BookPage extends StatelessWidget {
   Widget build(BuildContext context) {
     // In an Arabic book the right-hand page is odd, so its spine is on the left.
     final spineOnLeft = page.pageNumber.isOdd;
-    final spineShadow = Colors.brown.withOpacity(tone.dark ? 0.35 : 0.16);
+    final spineShadow = const Color(0xFF3A1D0B).withOpacity(tone.dark ? 0.55 : 0.16);
     final first = page.ayahs.isNotEmpty ? page.ayahs.first : null;
 
     return Container(
       decoration: BoxDecoration(
         color: tone.paper,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: MejlisPalette.gold.withOpacity(0.6), width: 1.4),
+        border: Border.all(color: MejlisPalette.gold.withOpacity(0.7), width: 1.5),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(tone.dark ? 0.4 : 0.10),
+            color: Colors.black.withOpacity(tone.dark ? 0.45 : 0.12),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(14.5),
         child: Stack(
           children: [
             // spine shadow
@@ -375,7 +381,7 @@ class _BookPage extends StatelessWidget {
               bottom: 0,
               left: spineOnLeft ? 0 : null,
               right: spineOnLeft ? null : 0,
-              width: 30,
+              width: 28,
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -390,10 +396,10 @@ class _BookPage extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.all(7),
               child: Container(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: MejlisPalette.gold.withOpacity(0.32)),
+                  border: Border.all(color: MejlisPalette.gold.withOpacity(0.35)),
                 ),
                 child: Column(
                   children: [
@@ -403,7 +409,7 @@ class _BookPage extends StatelessWidget {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                           decoration: BoxDecoration(
-                            color: MejlisPalette.gold.withOpacity(0.15),
+                            color: MejlisPalette.gold.withOpacity(0.16),
                             borderRadius: BorderRadius.circular(9),
                           ),
                           child: Text(
@@ -429,21 +435,11 @@ class _BookPage extends StatelessWidget {
                       ],
                     ),
                     const _GoldRule(),
-                    // the 15 lines — each gets an equal slice of the page
-                    Expanded(
-                      child: Column(
-                        children: [
-                          for (final line in page.lines)
-                            Expanded(
-                              child: _MushafLineWidget(line: line, page: page, tone: tone),
-                            ),
-                        ],
-                      ),
-                    ),
+                    Expanded(child: _LinesArea(page: page, tone: tone)),
                     const _GoldRule(),
                     StarMedallion(
                       label: '${page.pageNumber}',
-                      size: 34,
+                      size: 32,
                       inkColor: tone.accent,
                     ),
                   ],
@@ -469,11 +465,11 @@ class _GoldRule extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       height: 1,
-      margin: const EdgeInsets.symmetric(vertical: 6),
+      margin: const EdgeInsets.symmetric(vertical: 5),
       decoration: BoxDecoration(
         gradient: LinearGradient(colors: [
           MejlisPalette.gold.withOpacity(0),
-          MejlisPalette.gold.withOpacity(0.65),
+          MejlisPalette.gold.withOpacity(0.7),
           MejlisPalette.gold.withOpacity(0),
         ]),
       ),
@@ -481,115 +477,208 @@ class _GoldRule extends StatelessWidget {
   }
 }
 
-// ═════════════════════════════ LINES ═════════════════════════════
+// ═════════════════════════════ LINES AREA ═════════════════════════════
 
-class _MushafLineWidget extends GetView<QuranMushafController> {
-  final MushafLine line;
+/// Lays the page's lines out with ONE common font size.
+///
+///  • normal pages: 15 equal slots filling the frame;
+///  • short pages (1 = Al-Fatihah, 2 = start of Al-Baqarah, 8 lines): bigger
+///    text in taller slots, the whole block centred vertically.
+class _LinesArea extends GetView<QuranMushafController> {
   final MushafPage page;
   final _Tone tone;
-  const _MushafLineWidget({required this.line, required this.page, required this.tone});
+  const _LinesArea({required this.page, required this.tone});
 
   @override
   Widget build(BuildContext context) {
     return Obx(() {
-      final fontSize = controller.fontSize.value;
+      final userSize = controller.fontSize.value;
+      return LayoutBuilder(builder: (context, box) {
+        final n = page.lines.length;
+        final special = n < MushafPage.linesPerPage;
 
-      switch (line.kind) {
-        case MushafLineKind.blank:
-          return const SizedBox.shrink();
+        final slot = special
+            ? math.min(box.maxHeight / n, box.maxHeight / MushafPage.linesPerPage * 2.0)
+            : box.maxHeight / n;
+        final width = special ? box.maxWidth * 0.94 : box.maxWidth;
+        final base = special ? userSize * 1.1 : userSize;
 
-        case MushafLineKind.bismillah:
-          return Center(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
-                textDirection: TextDirection.rtl,
-                style: GoogleFonts.amiriQuran(fontSize: fontSize * 1.05, color: tone.ink),
-              ),
-            ),
-          );
+        // 1) height limit, 2) width limit of the widest line → common scale.
+        double scale = special ? 1.3 : 1.0;
+        scale = math.min(scale, slot * 0.9 / (base * 1.55));
+        for (final line in page.lines) {
+          final nat = _naturalWidth(line, base);
+          if (nat > 0) scale = math.min(scale, (width - 2) / nat);
+        }
+        scale = scale.clamp(0.4, 1.4);
+        final fs = base * scale;
 
-        case MushafLineKind.surahBanner:
-          final english = line.bannerText ?? '';
-          String arabic = english;
-          for (final a in page.ayahs) {
-            if (a.surahNameEnglish == english) {
-              arabic = a.surahNameArabic;
-              break;
-            }
-          }
-          return Container(
-            margin: const EdgeInsets.symmetric(vertical: 3),
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(
-              gradient: MejlisPalette.emeraldGradient,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: MejlisPalette.gold.withOpacity(0.85), width: 1.1),
-            ),
-            child: Center(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const StarMedallion(size: 20, active: true),
-                    const SizedBox(width: 10),
-                    Text(
-                      '﴾ $arabic ﴿',
-                      textDirection: TextDirection.rtl,
-                      style: GoogleFonts.amiriQuran(
-                        fontSize: fontSize * 0.95,
-                        fontWeight: FontWeight.bold,
-                        color: MejlisPalette.gold,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      english,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white.withOpacity(0.78),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    const StarMedallion(size: 20, active: true),
-                  ],
+        final column = Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (final line in page.lines)
+              SizedBox(
+                height: slot,
+                width: width,
+                child: _MushafLineWidget(
+                  line: line,
+                  page: page,
+                  tone: tone,
+                  fontSize: fs,
+                  maxWidth: width,
+                  slotHeight: slot,
                 ),
               ),
-            ),
-          );
-
-        case MushafLineKind.text:
-          return LayoutBuilder(builder: (context, box) {
-            final words = _buildWords(context, fontSize);
-            // Very short lines (a surah's last line) are centred instead of
-            // being stretched, like in print.
-            final justify = words.length > 4;
-            final row = Row(
-              mainAxisSize: justify ? MainAxisSize.max : MainAxisSize.min,
-              mainAxisAlignment:
-              justify ? MainAxisAlignment.spaceBetween : MainAxisAlignment.center,
-              textDirection: TextDirection.rtl,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: words,
-            );
-            return Center(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minWidth: justify ? box.maxWidth : 0),
-                  child: justify ? IntrinsicWidth(child: row) : row,
-                ),
-              ),
-            );
-          });
-      }
+          ],
+        );
+        return Center(child: column);
+      });
     });
   }
+}
 
-  List<Widget> _buildWords(BuildContext context, double fontSize) {
+/// Width of a text line at [fs] when its words sit side by side with only a
+/// tiny gap. Used to find the size at which the widest line just fits.
+double _naturalWidth(MushafLine line, double fs) {
+  if (line.kind != MushafLineKind.text) return 0;
+  final style = GoogleFonts.amiriQuran(fontSize: fs, height: 1.5);
+  double w = 0;
+  int n = 0;
+  for (final seg in line.segments) {
+    for (final p in seg.words.split(' ')) {
+      if (p.isEmpty) continue;
+      final tp = TextPainter(
+        text: TextSpan(text: p, style: style),
+        textDirection: TextDirection.rtl,
+      )..layout();
+      w += tp.width + 4; // 2 + 2 padding of a word
+      tp.dispose();
+      n++;
+    }
+    if (seg.endsAyahHere) {
+      w += fs * 1.2 + 6;
+      n++;
+    }
+  }
+  if (n > 1) w += (n - 1) * fs * 0.12;
+  return w;
+}
+
+// ═════════════════════════════ LINES ═════════════════════════════
+
+class _MushafLineWidget extends StatelessWidget {
+  final MushafLine line;
+  final MushafPage page;
+  final _Tone tone;
+  final double fontSize;
+  final double maxWidth;
+  final double slotHeight;
+  const _MushafLineWidget({
+    required this.line,
+    required this.page,
+    required this.tone,
+    required this.fontSize,
+    required this.maxWidth,
+    required this.slotHeight,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    switch (line.kind) {
+      case MushafLineKind.blank:
+        return const SizedBox.shrink();
+
+      case MushafLineKind.bismillah:
+        return Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
+              textDirection: TextDirection.rtl,
+              style: GoogleFonts.amiriQuran(fontSize: fontSize * 1.05, color: tone.ink),
+            ),
+          ),
+        );
+
+      case MushafLineKind.surahBanner:
+        final english = line.bannerText ?? '';
+        String arabic = english;
+        for (final a in page.ayahs) {
+          if (a.surahNameEnglish == english) {
+            arabic = a.surahNameArabic;
+            break;
+          }
+        }
+        return Container(
+          margin: const EdgeInsets.symmetric(vertical: 3),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            gradient: MejlisPalette.emeraldGradient,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: MejlisPalette.gold.withOpacity(0.9), width: 1.2),
+          ),
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const StarMedallion(size: 20, active: true),
+                  const SizedBox(width: 10),
+                  // Small title that always fits inside the banner. Brackets
+                  // are written ﴿ … ﴾ because the text is right-to-left, so
+                  // they face INWARD around the name.
+                  Text(
+                    '﴿ $arabic ﴾',
+                    textDirection: TextDirection.rtl,
+                    style: GoogleFonts.amiriQuran(
+                      fontSize: math.min(fontSize * 0.62, slotHeight * 0.42),
+                      height: 1.3,
+                      fontWeight: FontWeight.bold,
+                      color: MejlisPalette.goldLight,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    english,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: MejlisPalette.cream.withOpacity(0.8),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  const StarMedallion(size: 20, active: true),
+                ],
+              ),
+            ),
+          ),
+        );
+
+      case MushafLineKind.text:
+        final words = _buildWords(context);
+        final justify = !line.centered && words.length > 3;
+        final row = Row(
+          mainAxisSize: justify ? MainAxisSize.max : MainAxisSize.min,
+          mainAxisAlignment:
+          justify ? MainAxisAlignment.spaceBetween : MainAxisAlignment.center,
+          textDirection: TextDirection.rtl,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: words,
+        );
+        return Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: justify ? maxWidth : 0),
+              child: justify ? IntrinsicWidth(child: row) : row,
+            ),
+          ),
+        );
+    }
+  }
+
+  List<Widget> _buildWords(BuildContext context) {
     final style = GoogleFonts.amiriQuran(fontSize: fontSize, height: 1.5, color: tone.ink);
     final out = <Widget>[];
     for (final seg in line.segments) {
@@ -599,7 +688,6 @@ class _MushafLineWidget extends GetView<QuranMushafController> {
           text: parts[i],
           ayah: seg.ayah,
           style: style,
-          tone: tone,
           onTap: () => _AyahSheet.show(context, seg.ayah, tone),
         ));
         if (i == parts.length - 1 && seg.endsAyahHere) {
@@ -607,7 +695,7 @@ class _MushafLineWidget extends GetView<QuranMushafController> {
             padding: const EdgeInsets.symmetric(horizontal: 3),
             child: StarMedallion(
               label: '${seg.ayah.numberInSurah}',
-              size: fontSize * 1.25,
+              size: fontSize * 1.2,
               inkColor: tone.accent,
             ),
           ));
@@ -622,13 +710,11 @@ class _Word extends StatelessWidget {
   final String text;
   final MushafAyah ayah;
   final TextStyle style;
-  final _Tone tone;
   final VoidCallback onTap;
   const _Word({
     required this.text,
     required this.ayah,
     required this.style,
-    required this.tone,
     required this.onTap,
   });
 
@@ -645,7 +731,7 @@ class _Word extends StatelessWidget {
             duration: const Duration(milliseconds: 200),
             padding: const EdgeInsets.symmetric(horizontal: 2),
             decoration: BoxDecoration(
-              color: on ? MejlisPalette.gold.withOpacity(0.24) : Colors.transparent,
+              color: on ? MejlisPalette.gold.withOpacity(0.26) : Colors.transparent,
               borderRadius: BorderRadius.circular(6),
             ),
             child: child,
@@ -671,14 +757,13 @@ class _AyahSheet extends GetView<QuranMushafController> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withOpacity(0.25),
+      barrierColor: Colors.black.withOpacity(0.3),
       builder: (_) => _AyahSheet(ayah: ayah, tone: tone),
     ).whenComplete(() => _highlightedAyah.value = null);
   }
 
   @override
   Widget build(BuildContext context) {
-    final translation = ayah.translation;
     final maxH = MediaQuery.of(context).size.height * 0.7;
 
     return Material(
@@ -686,7 +771,7 @@ class _AyahSheet extends GetView<QuranMushafController> {
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        side: BorderSide(color: MejlisPalette.gold.withOpacity(0.45), width: 1.5),
+        side: BorderSide(color: MejlisPalette.gold.withOpacity(0.5), width: 1.5),
       ),
       child: SafeArea(
         child: ConstrainedBox(
@@ -702,7 +787,7 @@ class _AyahSheet extends GetView<QuranMushafController> {
                     width: 42,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: MejlisPalette.gold.withOpacity(0.5),
+                      color: MejlisPalette.gold.withOpacity(0.55),
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -710,11 +795,7 @@ class _AyahSheet extends GetView<QuranMushafController> {
                 const SizedBox(height: 14),
                 Row(
                   children: [
-                    StarMedallion(
-                      label: '${ayah.numberInSurah}',
-                      size: 40,
-                      active: true,
-                    ),
+                    StarMedallion(label: '${ayah.numberInSurah}', size: 40, active: true),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
@@ -746,7 +827,7 @@ class _AyahSheet extends GetView<QuranMushafController> {
                     ),
                   ],
                 ),
-                const OrnamentDivider(),
+                const _Divider(),
                 Obx(() => Text(
                   ayah.text,
                   textAlign: TextAlign.center,
@@ -757,54 +838,17 @@ class _AyahSheet extends GetView<QuranMushafController> {
                     color: tone.ink,
                   ),
                 )),
-                const SizedBox(height: 6),
-                if (translation != null && translation.isNotEmpty) ...[
-                  const OrnamentDivider(),
-                  Text(
-                    translation,
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      height: 1.65,
-                      color: tone.ink.withOpacity(0.88),
-                    ),
-                  ),
-                ] else
-                  Obx(() {
-                    if (controller.showTranslation.value) return const SizedBox.shrink();
-                    return Container(
-                      margin: const EdgeInsets.only(top: 8),
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: MejlisPalette.gold.withOpacity(0.10),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.translate_rounded, color: tone.accent, size: 20),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              'enableTranslationHint'.tr,
-                              style: TextStyle(fontSize: 12.5, color: tone.inkSoft),
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: () {
-                              controller.setShowTranslation(true);
-                              Navigator.of(context).pop();
-                            },
-                            child: Text('showTranslation'.tr),
-                          ),
-                        ],
-                      ),
-                    );
-                  }),
                 const SizedBox(height: 14),
-                FilledButton.tonalIcon(
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: MejlisPalette.gold,
+                    foregroundColor: _onGold,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  ),
                   onPressed: () {
-                    final buf = StringBuffer(ayah.text);
-                    if (translation != null && translation.isNotEmpty) buf.write('\n\n$translation');
-                    buf.write('\n\n— ${ayah.surahNameEnglish} : ${ayah.numberInSurah}');
+                    final buf = StringBuffer(ayah.text)
+                      ..write('\n\n— ${ayah.surahNameEnglish} : ${ayah.numberInSurah}');
                     Clipboard.setData(ClipboardData(text: buf.toString()));
                     HapticFeedback.lightImpact();
                     Navigator.of(context).pop();
@@ -817,12 +861,56 @@ class _AyahSheet extends GetView<QuranMushafController> {
                       ));
                   },
                   icon: const Icon(Icons.copy_rounded, size: 18),
-                  label: Text('copyAyah'.tr),
+                  label: Text('copyAyah'.tr,
+                      style: const TextStyle(fontWeight: FontWeight.w800)),
                 ),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// ——— ◆ ——— fading gold divider.
+class _Divider extends StatelessWidget {
+  const _Divider();
+
+  @override
+  Widget build(BuildContext context) {
+    Widget line(bool fadeLeft) => Expanded(
+      child: Container(
+        height: 1,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: fadeLeft
+                ? [MejlisPalette.gold.withOpacity(0), MejlisPalette.gold.withOpacity(0.65)]
+                : [MejlisPalette.gold.withOpacity(0.65), MejlisPalette.gold.withOpacity(0)],
+          ),
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          line(true),
+          const SizedBox(width: 8),
+          Transform.rotate(
+            angle: math.pi / 4,
+            child: Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(
+                color: MejlisPalette.gold,
+                borderRadius: BorderRadius.circular(1),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          line(false),
+        ],
       ),
     );
   }
@@ -871,14 +959,17 @@ class _DockState extends State<_Dock> {
                 padding: const EdgeInsets.fromLTRB(14, 8, 14, 2),
                 decoration: BoxDecoration(
                   gradient: tone.dark
-                      ? const LinearGradient(colors: [Color(0xFF123527), Color(0xFF0C2419)])
+                      ? const LinearGradient(
+                    colors: [Color(0xFF3D1F0E), Color(0xFF2B1308)],
+                  )
                       : MejlisPalette.emeraldGradient,
                   borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: MejlisPalette.gold.withOpacity(0.45)),
                   boxShadow: [
                     BoxShadow(
-                      color: MejlisPalette.emerald.withOpacity(0.30),
-                      blurRadius: 16,
-                      offset: const Offset(0, 6),
+                      color: Colors.black.withOpacity(0.22),
+                      blurRadius: 14,
+                      offset: const Offset(0, 5),
                     ),
                   ],
                 ),
@@ -890,7 +981,7 @@ class _DockState extends State<_Dock> {
                         Text(
                           '${'page'.tr} $shown',
                           style: const TextStyle(
-                            color: Colors.white,
+                            color: MejlisPalette.goldLight,
                             fontSize: 13,
                             fontWeight: FontWeight.w800,
                           ),
@@ -901,7 +992,7 @@ class _DockState extends State<_Dock> {
                               ? '${'juz'.tr} ${page.juzNumber}  ·  $shown / $total'
                               : '$shown / $total',
                           style: TextStyle(
-                            color: Colors.white.withOpacity(0.72),
+                            color: MejlisPalette.cream.withOpacity(0.75),
                             fontSize: 11,
                           ),
                         ),
@@ -914,7 +1005,7 @@ class _DockState extends State<_Dock> {
                         data: SliderTheme.of(context).copyWith(
                           trackHeight: 3,
                           activeTrackColor: MejlisPalette.gold,
-                          inactiveTrackColor: Colors.white.withOpacity(0.2),
+                          inactiveTrackColor: MejlisPalette.cream.withOpacity(0.2),
                           thumbColor: MejlisPalette.gold,
                           overlayColor: MejlisPalette.gold.withOpacity(0.2),
                           thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
@@ -982,12 +1073,12 @@ class _RoundNav extends StatelessWidget {
           duration: const Duration(milliseconds: 200),
           opacity: enabled ? 1 : 0.35,
           child: Container(
-            width: 38,
-            height: 38,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: tone.paper,
-              border: Border.all(color: MejlisPalette.gold.withOpacity(0.5)),
+              border: Border.all(color: MejlisPalette.gold.withOpacity(0.6)),
             ),
             child: Icon(icon, size: 24, color: tone.accent),
           ),
@@ -1035,7 +1126,7 @@ class _PageSkeletonState extends State<_PageSkeleton> with SingleTickerProviderS
             decoration: BoxDecoration(
               color: t.paper,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: MejlisPalette.gold.withOpacity(0.35), width: 1.3),
+              border: Border.all(color: MejlisPalette.gold.withOpacity(0.4), width: 1.3),
             ),
             child: Column(
               children: [
@@ -1104,7 +1195,8 @@ class _JumpSheetState extends State<_JumpSheet> {
     final height = (media.size.height - media.viewInsets.bottom) * 0.85;
 
     final curPage = c.pages[c.currentPage.value];
-    final curSurah = (curPage != null && curPage.ayahs.isNotEmpty) ? curPage.ayahs.first.surahNumber : -1;
+    final curSurah =
+    (curPage != null && curPage.ayahs.isNotEmpty) ? curPage.ayahs.first.surahNumber : -1;
     final curJuz = curPage?.juzNumber ?? -1;
 
     return Padding(
@@ -1114,7 +1206,7 @@ class _JumpSheetState extends State<_JumpSheet> {
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-          side: BorderSide(color: MejlisPalette.gold.withOpacity(0.45), width: 1.5),
+          side: BorderSide(color: MejlisPalette.gold.withOpacity(0.5), width: 1.5),
         ),
         child: SizedBox(
           height: height,
@@ -1127,7 +1219,7 @@ class _JumpSheetState extends State<_JumpSheet> {
                   width: 42,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: MejlisPalette.gold.withOpacity(0.5),
+                    color: MejlisPalette.gold.withOpacity(0.55),
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -1153,9 +1245,9 @@ class _JumpSheetState extends State<_JumpSheet> {
                   margin: const EdgeInsets.symmetric(horizontal: 16),
                   padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
-                    color: tone.paper,
+                    color: tone.card,
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: MejlisPalette.gold.withOpacity(0.3)),
+                    border: Border.all(color: MejlisPalette.gold.withOpacity(0.35)),
                   ),
                   child: TabBar(
                     dividerColor: Colors.transparent,
@@ -1165,7 +1257,7 @@ class _JumpSheetState extends State<_JumpSheet> {
                       gradient: MejlisPalette.goldGradient,
                       borderRadius: BorderRadius.circular(14),
                     ),
-                    labelColor: const Color(0xFF2A2104),
+                    labelColor: _onGold,
                     unselectedLabelColor: tone.inkSoft,
                     labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
                     tabs: [
@@ -1195,7 +1287,7 @@ class _JumpSheetState extends State<_JumpSheet> {
 
   // ── page ──
   Widget _pageTab(_Tone tone) {
-    const quick = [1, 100, 200, 300, 400, 500, QuranMushafController.totalPages];
+    const quick = [1, 2, 50, 100, 200, 300, 400, 500, QuranMushafController.totalPages];
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -1220,11 +1312,11 @@ class _JumpSheetState extends State<_JumpSheet> {
               ),
               errorText: _pageError,
               filled: true,
-              fillColor: tone.paper,
+              fillColor: tone.card,
               contentPadding: const EdgeInsets.symmetric(vertical: 18),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(22),
-                borderSide: BorderSide(color: MejlisPalette.gold.withOpacity(0.35)),
+                borderSide: BorderSide(color: MejlisPalette.gold.withOpacity(0.4)),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(22),
@@ -1249,8 +1341,8 @@ class _JumpSheetState extends State<_JumpSheet> {
               for (final q in quick)
                 ActionChip(
                   label: Text('$q'),
-                  backgroundColor: MejlisPalette.gold.withOpacity(0.12),
-                  side: BorderSide(color: MejlisPalette.gold.withOpacity(0.4)),
+                  backgroundColor: MejlisPalette.gold.withOpacity(0.13),
+                  side: BorderSide(color: MejlisPalette.gold.withOpacity(0.45)),
                   labelStyle: TextStyle(fontWeight: FontWeight.w800, color: tone.accent),
                   onPressed: () => _goToPage(q),
                 ),
@@ -1263,7 +1355,7 @@ class _JumpSheetState extends State<_JumpSheet> {
             child: FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: MejlisPalette.gold,
-                foregroundColor: const Color(0xFF2A2104),
+                foregroundColor: _onGold,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
               ),
               onPressed: () => _goToPage(int.tryParse(_pageField.text)),
@@ -1301,11 +1393,11 @@ class _JumpSheetState extends State<_JumpSheet> {
               hintStyle: TextStyle(color: tone.inkSoft),
               prefixIcon: Icon(Icons.search_rounded, color: tone.accent),
               filled: true,
-              fillColor: tone.paper,
+              fillColor: tone.card,
               contentPadding: const EdgeInsets.symmetric(vertical: 12),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
-                borderSide: BorderSide(color: MejlisPalette.gold.withOpacity(0.3)),
+                borderSide: BorderSide(color: MejlisPalette.gold.withOpacity(0.35)),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
@@ -1336,12 +1428,12 @@ class _JumpSheetState extends State<_JumpSheet> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
-                      color: selected ? MejlisPalette.gold.withOpacity(0.14) : tone.paper,
+                      color: selected ? MejlisPalette.gold.withOpacity(0.15) : tone.card,
                       borderRadius: BorderRadius.circular(18),
                       border: Border.all(
                         color: selected
                             ? MejlisPalette.gold
-                            : MejlisPalette.gold.withOpacity(0.18),
+                            : MejlisPalette.gold.withOpacity(0.22),
                         width: selected ? 1.4 : 1,
                       ),
                     ),
@@ -1410,10 +1502,10 @@ class _JumpSheetState extends State<_JumpSheet> {
           },
           child: Container(
             decoration: BoxDecoration(
-              color: selected ? MejlisPalette.gold.withOpacity(0.14) : tone.paper,
+              color: selected ? MejlisPalette.gold.withOpacity(0.15) : tone.card,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
-                color: selected ? MejlisPalette.gold : MejlisPalette.gold.withOpacity(0.2),
+                color: selected ? MejlisPalette.gold : MejlisPalette.gold.withOpacity(0.25),
                 width: selected ? 1.4 : 1,
               ),
             ),
@@ -1453,8 +1545,8 @@ class _MushafSettingsSheet extends GetView<QuranMushafController> {
       backgroundColor: Colors.transparent,
       builder: (_) => DraggableScrollableSheet(
         expand: false,
-        initialChildSize: 0.82,
-        minChildSize: 0.5,
+        initialChildSize: 0.62,
+        minChildSize: 0.4,
         maxChildSize: 0.95,
         builder: (ctx, sc) => _MushafSettingsSheet(scrollController: sc),
       ),
@@ -1463,15 +1555,15 @@ class _MushafSettingsSheet extends GetView<QuranMushafController> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final tone = _Tone.of(context, sepia: controller.sepiaMode.value);
 
     return Material(
-      color: dark ? const Color(0xFF0C1712) : const Color(0xFFFAF6EC),
+      color: dark ? MejlisPalette.chocolate : MejlisPalette.cream,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        side: BorderSide(color: MejlisPalette.gold.withOpacity(0.45), width: 1.5),
+        side: BorderSide(color: MejlisPalette.gold.withOpacity(0.5), width: 1.5),
       ),
       child: Column(
         children: [
@@ -1480,7 +1572,7 @@ class _MushafSettingsSheet extends GetView<QuranMushafController> {
             width: 42,
             height: 4,
             decoration: BoxDecoration(
-              color: MejlisPalette.gold.withOpacity(0.5),
+              color: MejlisPalette.gold.withOpacity(0.55),
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -1496,12 +1588,12 @@ class _MushafSettingsSheet extends GetView<QuranMushafController> {
                     style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w800,
-                      color: scheme.onSurface,
+                      color: tone.ink,
                     ),
                   ),
                 ),
                 IconButton(
-                  icon: Icon(Icons.close_rounded, color: scheme.onSurfaceVariant),
+                  icon: Icon(Icons.close_rounded, color: tone.inkSoft),
                   onPressed: () => Navigator.of(context).maybePop(),
                 ),
               ],
@@ -1520,9 +1612,7 @@ class _MushafSettingsSheet extends GetView<QuranMushafController> {
               children: [
                 _PreviewCard(controller: controller, dark: dark),
                 const SizedBox(height: 14),
-                _appearance(context, scheme, dark),
-                const SizedBox(height: 14),
-                _translation(context, scheme, dark),
+                _appearance(context, dark),
               ],
             ),
           ),
@@ -1531,7 +1621,8 @@ class _MushafSettingsSheet extends GetView<QuranMushafController> {
     );
   }
 
-  Widget _appearance(BuildContext context, ColorScheme scheme, bool dark) {
+  Widget _appearance(BuildContext context, bool dark) {
+    final tone = _Tone.of(context, sepia: controller.sepiaMode.value);
     return _SectionCard(
       icon: Icons.palette_outlined,
       title: 'appearance'.tr,
@@ -1547,7 +1638,7 @@ class _MushafSettingsSheet extends GetView<QuranMushafController> {
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 13.5,
-                    color: scheme.onSurface,
+                    color: tone.ink,
                   ),
                 ),
               ),
@@ -1555,7 +1646,7 @@ class _MushafSettingsSheet extends GetView<QuranMushafController> {
                     () => Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                   decoration: BoxDecoration(
-                    color: MejlisPalette.gold.withOpacity(0.16),
+                    color: MejlisPalette.gold.withOpacity(0.18),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
@@ -1586,7 +1677,7 @@ class _MushafSettingsSheet extends GetView<QuranMushafController> {
                     data: SliderTheme.of(context).copyWith(
                       trackHeight: 4,
                       activeTrackColor: MejlisPalette.gold,
-                      inactiveTrackColor: MejlisPalette.gold.withOpacity(0.2),
+                      inactiveTrackColor: MejlisPalette.gold.withOpacity(0.22),
                       thumbColor: MejlisPalette.gold,
                       overlayColor: MejlisPalette.gold.withOpacity(0.15),
                       showValueIndicator: ShowValueIndicator.onDrag,
@@ -1613,9 +1704,10 @@ class _MushafSettingsSheet extends GetView<QuranMushafController> {
                 Expanded(
                   child: _PaperTile(
                     label: 'standardMode'.tr,
-                    paper: dark ? const Color(0xFF101C16) : const Color(0xFFFFFDF8),
-                    ink: dark ? const Color(0xFFEDE7D6) : const Color(0xFF1C1C1C),
+                    paper: dark ? const Color(0xFF2B1308) : const Color(0xFFFFFAEF),
+                    ink: dark ? MejlisPalette.cream : MejlisPalette.chocolate,
                     selected: !sepia,
+                    tone: tone,
                     onTap: () => controller.setSepiaMode(false),
                   ),
                 ),
@@ -1623,106 +1715,14 @@ class _MushafSettingsSheet extends GetView<QuranMushafController> {
                 Expanded(
                   child: _PaperTile(
                     label: 'sepiaReadingMode'.tr,
-                    paper: const Color(0xFFF3E7CE),
-                    ink: const Color(0xFF3B2E1E),
+                    paper: const Color(0xFFF3E4C2),
+                    ink: const Color(0xFF3A230F),
                     selected: sepia,
+                    tone: tone,
                     onTap: () => controller.setSepiaMode(true),
                   ),
                 ),
               ],
-            );
-          }),
-        ],
-      ),
-    );
-  }
-
-  Widget _translation(BuildContext context, ColorScheme scheme, bool dark) {
-    return _SectionCard(
-      icon: Icons.translate_rounded,
-      title: 'translation'.tr,
-      dark: dark,
-      child: Column(
-        children: [
-          Obx(
-                () => SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              activeColor: MejlisPalette.gold,
-              title: Text(
-                'showTranslation'.tr,
-                style: TextStyle(
-                  color: scheme.onSurface,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              subtitle: Text(
-                'enableTranslationHint'.tr,
-                style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11.5),
-              ),
-              value: controller.showTranslation.value,
-              onChanged: controller.setShowTranslation,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Obx(() {
-            final enabled = controller.showTranslation.value;
-            final selected = controller.translationEdition.value;
-            return AnimatedOpacity(
-              opacity: enabled ? 1 : 0.4,
-              duration: const Duration(milliseconds: 220),
-              child: IgnorePointer(
-                ignoring: !enabled,
-                child: Column(
-                  children: [
-                    for (final t in mushafAvailableTranslations)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(16),
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            controller.setTranslationEdition(t.identifier);
-                          },
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 240),
-                            curve: Curves.easeOutCubic,
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                            decoration: BoxDecoration(
-                              color: selected == t.identifier
-                                  ? MejlisPalette.gold.withOpacity(0.12)
-                                  : scheme.surfaceContainerHighest.withOpacity(0.28),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: selected == t.identifier
-                                    ? MejlisPalette.gold
-                                    : Colors.transparent,
-                                width: 1.3,
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    t.displayName,
-                                    style: TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: selected == t.identifier
-                                          ? FontWeight.w800
-                                          : FontWeight.w600,
-                                      color: scheme.onSurface,
-                                    ),
-                                  ),
-                                ),
-                                _CheckDot(active: selected == t.identifier),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
             );
           }),
         ],
@@ -1739,13 +1739,7 @@ class _PreviewCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Obx(() {
-      final sepia = controller.sepiaMode.value && !dark;
-      final paper = dark
-          ? const Color(0xFF101C16)
-          : (sepia ? const Color(0xFFF3E7CE) : const Color(0xFFFFFDF8));
-      final ink = dark
-          ? const Color(0xFFEDE7D6)
-          : (sepia ? const Color(0xFF3B2E1E) : const Color(0xFF1C1C1C));
+      final tone = _Tone.of(context, sepia: controller.sepiaMode.value);
       final fs = controller.fontSize.value;
 
       return AnimatedContainer(
@@ -1753,12 +1747,12 @@ class _PreviewCard extends StatelessWidget {
         curve: Curves.easeOutCubic,
         padding: const EdgeInsets.all(7),
         decoration: BoxDecoration(
-          color: paper,
+          color: tone.paper,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: MejlisPalette.gold.withOpacity(0.55), width: 1.3),
+          border: Border.all(color: MejlisPalette.gold.withOpacity(0.6), width: 1.3),
           boxShadow: [
             BoxShadow(
-              color: MejlisPalette.gold.withOpacity(0.18),
+              color: MejlisPalette.gold.withOpacity(0.16),
               blurRadius: 18,
               offset: const Offset(0, 6),
             ),
@@ -1768,7 +1762,7 @@ class _PreviewCard extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: MejlisPalette.gold.withOpacity(0.3)),
+            border: Border.all(color: MejlisPalette.gold.withOpacity(0.32)),
           ),
           child: Column(
             children: [
@@ -1782,7 +1776,7 @@ class _PreviewCard extends StatelessWidget {
                       fontSize: 11.5,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 0.4,
-                      color: ink.withOpacity(0.6),
+                      color: tone.ink.withOpacity(0.6),
                     ),
                   ),
                 ],
@@ -1797,7 +1791,8 @@ class _PreviewCard extends StatelessWidget {
                       child: Text(
                         'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
                         textDirection: TextDirection.rtl,
-                        style: GoogleFonts.amiriQuran(fontSize: fs * 1.05, height: 1.9, color: ink),
+                        style: GoogleFonts.amiriQuran(
+                            fontSize: fs * 1.05, height: 1.9, color: tone.ink),
                       ),
                     ),
                     FittedBox(
@@ -1805,7 +1800,7 @@ class _PreviewCard extends StatelessWidget {
                       child: Text(
                         'الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ',
                         textDirection: TextDirection.rtl,
-                        style: GoogleFonts.amiriQuran(fontSize: fs, height: 1.9, color: ink),
+                        style: GoogleFonts.amiriQuran(fontSize: fs, height: 1.9, color: tone.ink),
                       ),
                     ),
                   ],
@@ -1833,13 +1828,12 @@ class _SectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: dark ? const Color(0xFF101C16) : Colors.white,
+        color: dark ? MejlisPalette.chocolateSurface : MejlisPalette.creamSoft,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: MejlisPalette.gold.withOpacity(0.22)),
+        border: Border.all(color: MejlisPalette.gold.withOpacity(0.3)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1850,7 +1844,7 @@ class _SectionCard extends StatelessWidget {
                 padding: const EdgeInsets.all(7),
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: MejlisPalette.gold.withOpacity(0.16),
+                  color: MejlisPalette.gold.withOpacity(0.18),
                 ),
                 child: Icon(
                   icon,
@@ -1865,7 +1859,7 @@ class _SectionCard extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 15.5,
                     fontWeight: FontWeight.w800,
-                    color: scheme.onSurface,
+                    color: dark ? MejlisPalette.cream : MejlisPalette.chocolate,
                   ),
                 ),
               ),
@@ -1887,7 +1881,7 @@ class _StepButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return GestureDetector(
       onTap: onTap,
       child: AnimatedOpacity(
@@ -1899,15 +1893,15 @@ class _StepButton extends StatelessWidget {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: MejlisPalette.gold.withOpacity(0.12),
-            border: Border.all(color: MejlisPalette.gold.withOpacity(0.4)),
+            color: MejlisPalette.gold.withOpacity(0.14),
+            border: Border.all(color: MejlisPalette.gold.withOpacity(0.5)),
           ),
           child: Text(
             label,
             style: TextStyle(
               fontSize: small ? 13 : 20,
               fontWeight: FontWeight.w900,
-              color: scheme.onSurface,
+              color: dark ? MejlisPalette.cream : MejlisPalette.chocolate,
             ),
           ),
         ),
@@ -1921,18 +1915,19 @@ class _PaperTile extends StatelessWidget {
   final Color paper;
   final Color ink;
   final bool selected;
+  final _Tone tone;
   final VoidCallback onTap;
   const _PaperTile({
     required this.label,
     required this.paper,
     required this.ink,
     required this.selected,
+    required this.tone,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return GestureDetector(
       onTap: () {
         HapticFeedback.selectionClick();
@@ -1943,10 +1938,10 @@ class _PaperTile extends StatelessWidget {
         curve: Curves.easeOutCubic,
         padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
         decoration: BoxDecoration(
-          color: scheme.surfaceContainerHighest.withOpacity(0.28),
+          color: MejlisPalette.gold.withOpacity(selected ? 0.12 : 0.05),
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: selected ? MejlisPalette.gold : Colors.transparent,
+            color: selected ? MejlisPalette.gold : MejlisPalette.gold.withOpacity(0.18),
             width: 1.5,
           ),
         ),
@@ -1960,7 +1955,7 @@ class _PaperTile extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: paper,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: MejlisPalette.gold.withOpacity(0.4)),
+                    border: Border.all(color: MejlisPalette.gold.withOpacity(0.45)),
                   ),
                   child: Text(
                     'أبجد',
@@ -1981,7 +1976,7 @@ class _PaperTile extends StatelessWidget {
                         shape: BoxShape.circle,
                         gradient: MejlisPalette.goldGradient,
                       ),
-                      child: const Icon(Icons.check_rounded, size: 12, color: Color(0xFF2A2104)),
+                      child: const Icon(Icons.check_rounded, size: 12, color: _onGold),
                     ),
                   ),
                 ),
@@ -1995,40 +1990,11 @@ class _PaperTile extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                color: scheme.onSurface,
+                color: tone.ink,
               ),
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _CheckDot extends StatelessWidget {
-  final bool active;
-  const _CheckDot({required this.active});
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 240),
-      curve: Curves.easeOutCubic,
-      width: 26,
-      height: 26,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: active ? MejlisPalette.goldGradient : null,
-        border: Border.all(
-          color: active ? Colors.transparent : MejlisPalette.gold.withOpacity(0.5),
-          width: 1.4,
-        ),
-      ),
-      child: AnimatedScale(
-        scale: active ? 1 : 0,
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutBack,
-        child: const Icon(Icons.check_rounded, size: 16, color: Color(0xFF2A2104)),
       ),
     );
   }

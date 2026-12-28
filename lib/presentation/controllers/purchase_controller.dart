@@ -1,3 +1,4 @@
+import '../../core/startup/lazy_load.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../data/services/google_sheets_service.dart';
@@ -7,7 +8,7 @@ import '../../core/utils/helpers.dart';
 import 'debt_controller.dart';
 import 'product_controller.dart';
 
-class PurchaseController extends GetxController {
+class PurchaseController extends GetxController with LazyLoadMixin {
   final GoogleSheetsService _sheets = GoogleSheetsService();
   final ProductController _productController = Get.find<ProductController>();
 
@@ -29,17 +30,16 @@ class PurchaseController extends GetxController {
 
   // in purchase_controller.dart
   static PurchaseController get to {
-    if (Get.isRegistered<PurchaseController>()) return Get.find<PurchaseController>();
-    return Get.put(PurchaseController(), permanent: true);
+    if (Get.isRegistered<PurchaseController>()) return Get.find<PurchaseController>()..ensureLoaded();
+    return Get.put(PurchaseController(), permanent: true)..ensureLoaded();
   }
 
   double get totalCreditOutstanding => purchases
       .where((p) => p.isCredit && p.balanceDue > 0)
       .fold(0.0, (sum, p) => sum + p.balanceDue);
   @override
-  void onInit() {
-    super.onInit();
-    loadPurchases();
+  Future<void> performInitialLoad() async {
+    await loadPurchases();
   }
 
   Future<void> loadPurchases() async {

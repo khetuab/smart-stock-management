@@ -1,3 +1,4 @@
+import '../../core/startup/lazy_load.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -13,7 +14,7 @@ import '../../data/services/mushaf_data_service.dart';
 ///
 /// Independent of your existing surah-scroll controller — both can be
 /// wired to their own routes and used side by side.
-class QuranMushafController extends GetxController {
+class QuranMushafController extends GetxController with LazyLoadMixin {
   static const int totalPages = MushafPage.totalPages;
   static const String _lastPageKey = 'quran_mushaf_last_page';
 
@@ -38,7 +39,11 @@ class QuranMushafController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    _bootstrap();
+  }
+
+  @override
+  Future<void> performInitialLoad() async {
+    await _bootstrap();
   }
 
   @override

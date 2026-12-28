@@ -16,7 +16,14 @@ import '../controllers/order_controller.dart';
 class BottomNavBar extends StatefulWidget {
   final int currentIndex;
 
-  const BottomNavBar({super.key, required this.currentIndex});
+  /// Salesperson variant: Home, Orders, Sell, Islamic.
+  final bool sales;
+
+  const BottomNavBar({super.key, required this.currentIndex})
+      : sales = false;
+
+  const BottomNavBar.sales({super.key, required this.currentIndex})
+      : sales = true;
 
   @override
   State<BottomNavBar> createState() => _BottomNavBarState();
@@ -25,7 +32,7 @@ class BottomNavBar extends StatefulWidget {
 class _BottomNavBarState extends State<BottomNavBar> {
   static const double _barHeight = 64;
 
-  static final _items = <_NavItem>[
+  static final _adminItems = <_NavItem>[
     _NavItem(Icons.dashboard_outlined, Icons.dashboard_rounded, 'dashboard',
         '/dashboard'),
     _NavItem(Icons.inventory_2_outlined, Icons.inventory_2_rounded,
@@ -42,10 +49,27 @@ class _BottomNavBarState extends State<BottomNavBar> {
         '/settings'),
   ];
 
+  static final _salesItems = <_NavItem>[
+    _NavItem(Icons.home_outlined, Icons.home_rounded, 'dashboard',
+        AppRoutes.salesHome),
+    _NavItem(Icons.receipt_long_outlined, Icons.receipt_long_rounded,
+        'orders', '/orders',
+        showsOrderBadge: true),
+    _NavItem(Icons.point_of_sale_outlined, Icons.point_of_sale_rounded,
+        'sales', AppRoutes.sales),
+    _NavItem(Icons.mosque_outlined, Icons.mosque_rounded, 'islamic',
+        AppRoutes.islamicHub,
+        push: true),
+  ];
+
+  List<_NavItem> get _items => widget.sales ? _salesItems : _adminItems;
+
   late int _selected;
   bool _busy = false;
 
-  int _clamp(int i) => i.clamp(0, _items.length - 1);
+  /// -1 = this screen is not one of the tabs (e.g. Sales / Purchases):
+  /// the bar stays for navigation but no tab is highlighted.
+  int _clamp(int i) => i < 0 ? -1 : i.clamp(0, _items.length - 1);
 
   @override
   void initState() {

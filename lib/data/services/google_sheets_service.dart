@@ -1,11 +1,32 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:googleapis/sheets/v4.dart';
 import 'package:googleapis_auth/auth_io.dart';
+
 import '../../config/app_config.dart';
-import 'dart:convert';
-import 'package:flutter/services.dart' show rootBundle;
-
 import '../../core/utils/error_helper.dart';
+import 'shared_preferences_service.dart';
 
+/// Single gateway to the Google Sheets "database".
+///
+/// PERFORMANCE NOTES (this class used to be the main cause of the slow start):
+///  • [init] is now shared. Previously every controller that called
+///    `await _sheets.init()` at launch started its OWN service-account
+///    sign-in (RSA signing + token request) because the "already
+///    initialised" flag only flipped after the first one finished.
+///  • Identical reads that are in flight at the same time are merged into
+///    one network request, and a very short (5 s) in-memory cache absorbs
+///    the burst of repeated reads that happens while screens open.
+///    Every write to a sheet drops that sheet's cache immediately.
+///  • At most [_maxConcurrent] requests are on the wire at once, and
+///    transient failures (HTTP 429 / 5xx / network blips) on READS are
+///    retried with a small back-off.
+///  • A copy of the public catalogue sheets (products, banners, …) is kept
+///    on the device so the first screen can paint instantly on the next
+///    launch while the fresh copy loads in the background.
 class GoogleSheetsService {
   static final GoogleSheetsService _instance = GoogleSheetsService._internal();
   factory GoogleSheetsService() => _instance;
@@ -13,46 +34,189 @@ class GoogleSheetsService {
 
   late SheetsApi _sheetsApi;
   bool _isInitialized = false;
+  Future<void>? _initFuture;
 
+  // ───────────────────────── tuning ─────────────────────────
+  static const Duration _cacheTtl = Duration(seconds: 5);
+  static const int _maxConcurrent = 3;
 
-  // Initialize Service Account Authentication
+  /// Sheets whose last good copy is mirrored to the device for instant paint.
+  static const Set<String> _persistedSheets = {
+    'Products',
+    'Promotions',
+    'StoreInfo',
+    'SocialLinks',
+    'StoreLocations',
+  };
+
+  // ───────────────────────── state ─────────────────────────
+  final Map<String, _CacheEntry> _cache = {};
+  final Map<String, Future<List<List<dynamic>>>> _inflight = {};
+  final Map<String, int> _generation = {};
+  final Map<String, String> _lastPersisted = {};
+  Set<String>? _knownSheets;
+
+  int _active = 0;
+  final List<Completer<void>> _waiters = [];
+
+  // ───────────────────────── authentication ─────────────────────────
+
+  /// Initialise the service-account client. Safe to call from many places
+  /// at once — everybody awaits the same single sign-in.
   Future<void> init() async {
     if (_isInitialized) return;
-
+    final pending = _initFuture ??= _doInit();
     try {
-      // Load service account credentials from the local asset
+      await pending;
+    } catch (_) {
+      _initFuture = null; // allow a later retry (e.g. device was offline)
+      rethrow;
+    }
+  }
+
+  Future<void> _doInit() async {
+    try {
       final jsonStr = await rootBundle.loadString(
         'assets/secrets/service_account.json',
       );
-
-      final credentials = jsonDecode(jsonStr) as Map<String, dynamic>;
-
-      final accountCredentials =
-      ServiceAccountCredentials.fromJson(credentials);
-
-      final scopes = [SheetsApi.spreadsheetsScope];
-
-      final authClient =
-      await clientViaServiceAccount(accountCredentials, scopes);
-
+      final credentials = ServiceAccountCredentials.fromJson(
+        jsonDecode(jsonStr) as Map<String, dynamic>,
+      );
+      final authClient = await clientViaServiceAccount(
+        credentials,
+        [SheetsApi.spreadsheetsScope],
+      );
       _sheetsApi = SheetsApi(authClient);
       _isInitialized = true;
-
-      print(
-        'Google Sheets Service initialized with Service Account successfully',
-      );
+      debugPrint('Google Sheets Service initialized');
     } catch (e) {
-      print('Error initializing Google Sheets Service: $e');
+      debugPrint('Error initializing Google Sheets Service: $e');
       throw AppException(ErrorHelper.friendly(e));
     }
   }
 
-  // Get existing headers (the first row) of a sheet
-  Future<List<String>> getHeaders(String sheetName) async {
-    final values = await readSheet(sheetName);
-    if (values.isEmpty) return [];
+  // ───────────────────────── request plumbing ─────────────────────────
 
-    return values.first.map((e) => e.toString()).toList();
+  /// Runs [task] while keeping at most [_maxConcurrent] requests in flight.
+  Future<T> _limited<T>(Future<T> Function() task) async {
+    if (_active >= _maxConcurrent) {
+      final waiter = Completer<void>();
+      _waiters.add(waiter);
+      await waiter.future; // the slot is handed over to us
+    } else {
+      _active++;
+    }
+    try {
+      return await task();
+    } finally {
+      if (_waiters.isNotEmpty) {
+        _waiters.removeAt(0).complete();
+      } else {
+        _active--;
+      }
+    }
+  }
+
+  static final RegExp _transientStatus = RegExp(r'status:\s*(429|5\d\d)');
+
+  bool _isTransient(Object e) {
+    final text = e.toString().toLowerCase();
+    return _transientStatus.hasMatch(text) ||
+        text.contains('socketexception') ||
+        text.contains('timeoutexception') ||
+        text.contains('connection reset') ||
+        text.contains('connection closed') ||
+        text.contains('clientexception');
+  }
+
+  /// Retries READ calls a couple of times on transient failures.
+  Future<T> _withRetry<T>(Future<T> Function() call) async {
+    var attempt = 0;
+    while (true) {
+      try {
+        return await call();
+      } catch (e) {
+        attempt++;
+        if (attempt >= 3 || !_isTransient(e)) rethrow;
+        await Future<void>.delayed(Duration(milliseconds: 500 * attempt));
+      }
+    }
+  }
+
+  String _sheetOf(String rangeOrName) {
+    final bang = rangeOrName.indexOf('!');
+    final name = bang == -1 ? rangeOrName : rangeOrName.substring(0, bang);
+    return name.replaceAll("'", '');
+  }
+
+  void _invalidate(String sheetName) {
+    _generation[sheetName] = (_generation[sheetName] ?? 0) + 1;
+    _cache.remove(sheetName);
+    _inflight.remove(sheetName);
+  }
+
+  // ───────────────────────── on-device mirror ─────────────────────────
+
+  static String _persistKey(String sheetName) => 'sheetCache_v1_$sheetName';
+
+  void _persist(String sheetName, List<List<dynamic>> values) {
+    try {
+      final encoded = jsonEncode(values);
+      if (_lastPersisted[sheetName] == encoded) return;
+      _lastPersisted[sheetName] = encoded;
+      unawaited(
+        SharedPreferencesService().setString(_persistKey(sheetName), encoded),
+      );
+    } catch (_) {
+      // Mirroring is a best-effort speed-up; never let it break a read.
+    }
+  }
+
+  /// Last good copy of a catalogue sheet saved on this device, or null.
+  /// Used ONLY to paint the first frame quickly — always follow it with a
+  /// real read.
+  List<List<dynamic>>? cachedSheet(String sheetName) {
+    if (!_persistedSheets.contains(sheetName)) return null;
+    try {
+      final raw = SharedPreferencesService().getString(_persistKey(sheetName));
+      if (raw == null || raw.isEmpty) return null;
+      final decoded = jsonDecode(raw) as List;
+      return decoded
+          .map<List<dynamic>>((row) => List<dynamic>.from(row as List))
+          .toList();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Same as [cachedSheet] but shaped like [getSheetDataWithHeaders].
+  Map<String, List<dynamic>>? cachedSheetData(String sheetName) {
+    final rows = cachedSheet(sheetName);
+    if (rows == null || rows.isEmpty) return null;
+    return rowsToColumnMap(rows);
+  }
+
+  // ───────────────────────── reads ─────────────────────────
+
+  /// Get the first row of a sheet (its headers) without downloading the data.
+  Future<List<String>> getHeaders(String sheetName) async {
+    try {
+      await init();
+      final response = await _limited(
+        () => _withRetry(
+          () => _sheetsApi.spreadsheets.values.get(
+            AppConfig.spreadsheetId,
+            '$sheetName!1:1',
+          ),
+        ),
+      );
+      final values = response.values ?? [];
+      if (values.isEmpty) return [];
+      return values.first.map((e) => e.toString()).toList();
+    } catch (e) {
+      debugPrint('Error reading headers of $sheetName: $e');
+      return [];
+    }
   }
 
   // Ensure sheet exists and insert headers into the first row
@@ -66,22 +230,63 @@ class GoogleSheetsService {
     );
   }
 
-  // Read data from a sheet
-  Future<List<List<dynamic>>> readSheet(String sheetName) async {
-    if (!_isInitialized) await init();
+  /// Read data from a sheet. Returns an empty list on failure (as before).
+  ///
+  /// [fresh] bypasses the 5-second cache — use it before a read-modify-write
+  /// (e.g. locating a row) so a stale copy can never be acted on.
+  Future<List<List<dynamic>>> readSheet(
+    String sheetName, {
+    bool fresh = false,
+  }) async {
+    if (!fresh) {
+      final hit = _cache[sheetName];
+      if (hit != null && DateTime.now().difference(hit.at) < _cacheTtl) {
+        return List<List<dynamic>>.from(hit.values);
+      }
+      final pending = _inflight[sheetName];
+      if (pending != null) {
+        return List<List<dynamic>>.from(await pending);
+      }
+    }
 
+    final future = _fetchSheet(sheetName);
+    _inflight[sheetName] = future;
     try {
-      final response = await _sheetsApi.spreadsheets.values.get(
-        AppConfig.spreadsheetId,
-        sheetName,
-      );
-
-      return response.values ?? [];
-    } catch (e) {
-      print('Error reading sheet $sheetName: $e');
-      return [];
+      return List<List<dynamic>>.from(await future);
+    } finally {
+      if (identical(_inflight[sheetName], future)) {
+        _inflight.remove(sheetName);
+      }
     }
   }
+
+  Future<List<List<dynamic>>> _fetchSheet(String sheetName) async {
+    final generation = _generation[sheetName] ?? 0;
+    try {
+      await init();
+      final response = await _limited(
+        () => _withRetry(
+          () => _sheetsApi.spreadsheets.values.get(
+            AppConfig.spreadsheetId,
+            sheetName,
+          ),
+        ),
+      );
+      final values = response.values ?? <List<dynamic>>[];
+
+      // Only keep the result if nothing wrote to this sheet meanwhile.
+      if ((_generation[sheetName] ?? 0) == generation) {
+        _cache[sheetName] = _CacheEntry(values, DateTime.now());
+        if (_persistedSheets.contains(sheetName)) _persist(sheetName, values);
+      }
+      return values;
+    } catch (e) {
+      debugPrint('Error reading sheet $sheetName: $e');
+      return <List<dynamic>>[];
+    }
+  }
+
+  // ───────────────────────── writes ─────────────────────────
 
   // Write data to a sheet
   Future<void> writeToSheet({
@@ -89,7 +294,7 @@ class GoogleSheetsService {
     required List<List<dynamic>> values,
     String? range,
   }) async {
-    if (!_isInitialized) await init();
+    await init();
 
     try {
       final valueRange = ValueRange()
@@ -98,17 +303,34 @@ class GoogleSheetsService {
 
       final updateRange = range ?? '$sheetName!A1';
 
-      await _sheetsApi.spreadsheets.values.update(
-        valueRange,
-        AppConfig.spreadsheetId,
-        updateRange,
-        valueInputOption: 'USER_ENTERED',
+      await _limited(
+        () => _sheetsApi.spreadsheets.values.update(
+          valueRange,
+          AppConfig.spreadsheetId,
+          updateRange,
+          valueInputOption: 'USER_ENTERED',
+        ),
       );
-
-      print('Data written to $sheetName successfully');
+      _invalidate(sheetName);
+      _invalidate(_sheetOf(updateRange));
     } catch (e) {
-      print('Error writing to sheet $sheetName: $e');
+      debugPrint('Error writing to sheet $sheetName: $e');
       throw AppException(ErrorHelper.friendly(e));
+    }
+  }
+
+  /// True only when cell A1 is empty (cheap check — does not download the sheet).
+  Future<bool> _isSheetEmpty(String sheetName) async {
+    try {
+      final response = await _limited(
+        () => _sheetsApi.spreadsheets.values.get(
+          AppConfig.spreadsheetId,
+          '$sheetName!A1:A1',
+        ),
+      );
+      return (response.values ?? []).isEmpty;
+    } catch (_) {
+      return false; // when unsure, never overwrite row 1
     }
   }
 
@@ -118,38 +340,35 @@ class GoogleSheetsService {
     required List<dynamic> rowData,
     List<String>? defaultHeaders,
   }) async {
-    if (!_isInitialized) await init();
+    await init();
 
     try {
-      // Check if the sheet has any existing rows
-      final currentRows = await readSheet(sheetName);
-
-      if (currentRows.isEmpty) {
-        if (defaultHeaders != null && defaultHeaders.isNotEmpty) {
-          print('📌 [SHEETS] Sheet "$sheetName" is empty. Inserting headers on Row 1 first...');
-          await writeToSheet(
-            sheetName: sheetName,
-            values: [defaultHeaders],
-            range: '$sheetName!A1',
-          );
-        }
+      if (defaultHeaders != null &&
+          defaultHeaders.isNotEmpty &&
+          await _isSheetEmpty(sheetName)) {
+        await writeToSheet(
+          sheetName: sheetName,
+          values: [defaultHeaders],
+          range: '$sheetName!A1',
+        );
       }
 
       final valueRange = ValueRange()
         ..values = [rowData]
         ..majorDimension = 'ROWS';
 
-      await _sheetsApi.spreadsheets.values.append(
-        valueRange,
-        AppConfig.spreadsheetId,
-        '$sheetName!A1',
-        valueInputOption: 'USER_ENTERED',
-        insertDataOption: 'INSERT_ROWS',
+      await _limited(
+        () => _sheetsApi.spreadsheets.values.append(
+          valueRange,
+          AppConfig.spreadsheetId,
+          '$sheetName!A1',
+          valueInputOption: 'USER_ENTERED',
+          insertDataOption: 'INSERT_ROWS',
+        ),
       );
-
-      print('Data appended to $sheetName successfully');
+      _invalidate(sheetName);
     } catch (e) {
-      print('Error appending to sheet $sheetName: $e');
+      debugPrint('Error appending to sheet $sheetName: $e');
       throw AppException(ErrorHelper.friendly(e));
     }
   }
@@ -160,7 +379,7 @@ class GoogleSheetsService {
     required String cellReference,
     required dynamic value,
   }) async {
-    if (!_isInitialized) await init();
+    await init();
 
     try {
       final valueRange = ValueRange()
@@ -169,16 +388,17 @@ class GoogleSheetsService {
         ]
         ..majorDimension = 'ROWS';
 
-      await _sheetsApi.spreadsheets.values.update(
-        valueRange,
-        AppConfig.spreadsheetId,
-        '$sheetName!$cellReference',
-        valueInputOption: 'USER_ENTERED',
+      await _limited(
+        () => _sheetsApi.spreadsheets.values.update(
+          valueRange,
+          AppConfig.spreadsheetId,
+          '$sheetName!$cellReference',
+          valueInputOption: 'USER_ENTERED',
+        ),
       );
-
-      print('Cell $cellReference updated successfully');
+      _invalidate(sheetName);
     } catch (e) {
-      print('Error updating cell: $e');
+      debugPrint('Error updating cell: $e');
       throw AppException(ErrorHelper.friendly(e));
     }
   }
@@ -189,13 +409,14 @@ class GoogleSheetsService {
   ///
   /// This is what makes single-row updates possible — without it, every
   /// status/message/stock change had to rewrite the entire sheet, which
-  /// is slow and risks clobbering concurrent writes.
+  /// is slow and risks clobbering concurrent writes. Always reads FRESH
+  /// data so a row index is never computed from a stale copy.
   Future<int?> findRowIndexById({
     required String sheetName,
     required String idColumn,
     required String id,
   }) async {
-    final rows = await readSheet(sheetName);
+    final rows = await readSheet(sheetName, fresh: true);
     if (rows.isEmpty) return null;
 
     final headers = rows.first.map((e) => e.toString()).toList();
@@ -226,19 +447,24 @@ class GoogleSheetsService {
     );
   }
 
+  // ───────────────────────── sheet management ─────────────────────────
+
   // Create a new sheet if it doesn't exist
   Future<void> createSheetIfNotExists(String sheetName) async {
-    if (!_isInitialized) await init();
+    await init();
+    if (_knownSheets?.contains(sheetName) ?? false) return;
 
     try {
-      final spreadsheet =
-      await _sheetsApi.spreadsheets.get(AppConfig.spreadsheetId);
-      final exists = spreadsheet.sheets?.any(
-            (sheet) => sheet.properties?.title == sheetName,
-      ) ??
-          false;
+      final spreadsheet = await _limited(
+        () => _sheetsApi.spreadsheets.get(AppConfig.spreadsheetId),
+      );
+      final titles = (spreadsheet.sheets ?? [])
+          .map((sheet) => sheet.properties?.title)
+          .whereType<String>()
+          .toSet();
+      _knownSheets = titles;
 
-      if (!exists) {
+      if (!titles.contains(sheetName)) {
         final sheetProperties = SheetProperties()..title = sheetName;
 
         final addSheetRequest = AddSheetRequest()
@@ -247,27 +473,31 @@ class GoogleSheetsService {
         final batchUpdateRequest = BatchUpdateSpreadsheetRequest()
           ..requests = [Request()..addSheet = addSheetRequest];
 
-        await _sheetsApi.spreadsheets.batchUpdate(
-          batchUpdateRequest,
-          AppConfig.spreadsheetId,
+        await _limited(
+          () => _sheetsApi.spreadsheets.batchUpdate(
+            batchUpdateRequest,
+            AppConfig.spreadsheetId,
+          ),
         );
-
-        print('Sheet $sheetName created successfully');
+        _knownSheets?.add(sheetName);
+        _invalidate(sheetName);
+        debugPrint('Sheet $sheetName created successfully');
       }
     } catch (e) {
-      print('Error creating sheet $sheetName: $e');
+      debugPrint('Error creating sheet $sheetName: $e');
     }
   }
 
   // Delete a sheet
   Future<void> deleteSheet(String sheetName) async {
-    if (!_isInitialized) await init();
+    await init();
 
     try {
-      final spreadsheet =
-      await _sheetsApi.spreadsheets.get(AppConfig.spreadsheetId);
+      final spreadsheet = await _limited(
+        () => _sheetsApi.spreadsheets.get(AppConfig.spreadsheetId),
+      );
       final sheet = spreadsheet.sheets?.firstWhere(
-            (sheet) => sheet.properties?.title == sheetName,
+        (sheet) => sheet.properties?.title == sheetName,
       );
 
       final sheetId = sheet?.properties?.sheetId;
@@ -277,22 +507,88 @@ class GoogleSheetsService {
         final batchUpdateRequest = BatchUpdateSpreadsheetRequest()
           ..requests = [Request()..deleteSheet = deleteSheetRequest];
 
-        await _sheetsApi.spreadsheets.batchUpdate(
-          batchUpdateRequest,
-          AppConfig.spreadsheetId,
+        await _limited(
+          () => _sheetsApi.spreadsheets.batchUpdate(
+            batchUpdateRequest,
+            AppConfig.spreadsheetId,
+          ),
         );
-
-        print('Sheet $sheetName deleted successfully');
+        _knownSheets?.remove(sheetName);
+        _invalidate(sheetName);
+        debugPrint('Sheet $sheetName deleted successfully');
       }
     } catch (e) {
-      print('Error deleting sheet $sheetName: $e');
+      debugPrint('Error deleting sheet $sheetName: $e');
     }
   }
+
+  // Clear a sheet
+  Future<void> clearSheet(String sheetName) async {
+    await init();
+
+    try {
+      await _limited(
+        () => _sheetsApi.spreadsheets.values.clear(
+          ClearValuesRequest(),
+          AppConfig.spreadsheetId,
+          sheetName,
+        ),
+      );
+      _invalidate(sheetName);
+    } catch (e) {
+      debugPrint('Error clearing sheet $sheetName: $e');
+    }
+  }
+
+  final Set<String> _columnsEnsured = {};
+
+  /// Makes sure [columns] exist in the header row of [sheetName], appending
+  /// any missing ones to the right of the existing headers. Existing data
+  /// is never touched, so adding a new field (e.g. `soldBy`) is safe for a
+  /// sheet that is already full of live rows. Runs once per app session.
+  Future<void> ensureColumns(String sheetName, List<String> columns) async {
+    final key = '$sheetName|${columns.join(",")}';
+    if (_columnsEnsured.contains(key)) return;
+
+    final headers = await getHeaders(sheetName);
+    if (headers.isEmpty) return; // brand-new sheet: the caller writes all headers
+
+    final missing = columns.where((c) => !headers.contains(c)).toList();
+    if (missing.isNotEmpty) {
+      await writeToSheet(
+        sheetName: sheetName,
+        values: [missing],
+        range: '$sheetName!${_columnLetter(headers.length)}1',
+      );
+    }
+    _columnsEnsured.add(key);
+  }
+
+  /// 0 → A, 25 → Z, 26 → AA …
+  static String _columnLetter(int zeroBasedIndex) {
+    var n = zeroBasedIndex;
+    var letters = '';
+    while (true) {
+      letters = String.fromCharCode(65 + (n % 26)) + letters;
+      n = (n ~/ 26) - 1;
+      if (n < 0) break;
+    }
+    return letters;
+  }
+
+  // ───────────────────────── helpers ─────────────────────────
 
   // Get all data from a sheet with headers
   Future<Map<String, List<dynamic>>> getSheetDataWithHeaders(
       String sheetName) async {
     final values = await readSheet(sheetName);
+    if (values.isEmpty) return {};
+    return rowsToColumnMap(values);
+  }
+
+  /// Turns raw sheet rows (row 0 = headers) into {header: [column values]}.
+  static Map<String, List<dynamic>> rowsToColumnMap(
+      List<List<dynamic>> values) {
     if (values.isEmpty) return {};
 
     final headers = values.first.map((e) => e.toString()).toList();
@@ -311,20 +607,10 @@ class GoogleSheetsService {
 
     return data;
   }
+}
 
-  // Clear a sheet
-  Future<void> clearSheet(String sheetName) async {
-    if (!_isInitialized) await init();
-
-    try {
-      await _sheetsApi.spreadsheets.values.clear(
-        ClearValuesRequest(),
-        AppConfig.spreadsheetId,
-        sheetName,
-      );
-      print('Sheet $sheetName cleared successfully');
-    } catch (e) {
-      print('Error clearing sheet $sheetName: $e');
-    }
-  }
+class _CacheEntry {
+  final List<List<dynamic>> values;
+  final DateTime at;
+  _CacheEntry(this.values, this.at);
 }

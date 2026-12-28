@@ -1,3 +1,4 @@
+import '../../core/startup/lazy_load.dart';
 import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
@@ -19,7 +20,8 @@ import '../../data/services/quran_services.dart';
 ///    playing ayah and automatic advance + scroll.
 ///  • Robust audio: bitrate fallback, timeout, cancellation of stale loads
 ///    and throttled error messages (no more endless error loops).
-class QuranReaderController extends GetxController with WidgetsBindingObserver {
+class QuranReaderController extends GetxController
+    with WidgetsBindingObserver, LazyLoadMixin {
   static const int totalSurahs = 114;
   static const String _lastSurahKey = 'quran_last_surah';
   static const String _lastAyahIndexKey = 'quran_last_ayah_index';
@@ -65,10 +67,11 @@ class QuranReaderController extends GetxController with WidgetsBindingObserver {
   final RxBool sepiaMode = false.obs;
 
   /// Which translation editions are currently shown (order = display order).
-  final RxList<String> activeTranslations = <String>['en.sahih', 'am.sadiq'].obs;
+  final RxList<String> activeTranslations = <String>[].obs;
 
   // ---- Audio recitation ----
-  final AudioPlayer _audioPlayer = AudioPlayer();
+  // `late final` = created the first time audio is used, not at app launch.
+  late final AudioPlayer _audioPlayer = AudioPlayer();
   final RxBool isAudioPlaying = false.obs;
   final RxBool isAudioLoading = false.obs;
 
@@ -100,8 +103,12 @@ class QuranReaderController extends GetxController with WidgetsBindingObserver {
     super.onInit();
     WidgetsBinding.instance.addObserver(this);
     itemPositionsListener.itemPositions.addListener(_onScrollPositionsChanged);
-    _bootstrap();
+  }
+
+  @override
+  Future<void> performInitialLoad() async {
     _bindAudio();
+    await _bootstrap();
   }
 
   @override
@@ -112,7 +119,7 @@ class QuranReaderController extends GetxController with WidgetsBindingObserver {
     _completeSub?.cancel();
     _stateSub?.cancel();
     _logSub?.cancel();
-    _audioPlayer.dispose();
+    if (_audioBound) _audioPlayer.dispose();
     super.onClose();
   }
 
@@ -266,7 +273,10 @@ class QuranReaderController extends GetxController with WidgetsBindingObserver {
 
   // ─────────────────────────── AUDIO RECITATION ───────────────────────────
 
+  bool _audioBound = false;
+
   void _bindAudio() {
+    _audioBound = true;
     _completeSub = _audioPlayer.onPlayerComplete.listen((_) {
       // Ignore stray completion events after a stop / failure.
       if (playingAyahIndex.value == -1) return;
@@ -411,6 +421,30 @@ class QuranReaderController extends GetxController with WidgetsBindingObserver {
       debugPrint('Pause failed: $e');
     }
     isAudioPlaying.value = false;
+  }
+
+  /// True while a recitation session exists (playing, paused or loading).
+  bool get hasActiveRecitation =>
+      playingAyahIndex.value != -1 || isAudioLoading.value;
+
+  /// Pause when playing, otherwise resume / start. Used by the global
+  /// floating audio controls.
+  Future<void> toggleRecitation() async {
+    if (isAudioPlaying.value) {
+      await pauseRecitation();
+    } else {
+      await playSurah();
+    }
+  }
+
+  Future<void> nextAyah() async {
+    final next = playingAyahIndex.value + 1;
+    if (next < ayahs.length) await playAyah(next);
+  }
+
+  Future<void> previousAyah() async {
+    final prev = playingAyahIndex.value - 1;
+    if (prev >= 0) await playAyah(prev);
   }
 
   Future<void> stopRecitation() async {

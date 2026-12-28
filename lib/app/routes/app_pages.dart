@@ -88,6 +88,11 @@ import '../../presentation/views/islamic/azkar_screen.dart';
 import '../../presentation/views/islamic/salawat_screen.dart';
 import '../../presentation/views/islamic/names_of_allah_screen.dart';
 import '../../presentation/controllers/locations_controller.dart';
+import '../../presentation/controllers/sales_team_controller.dart';
+import '../../presentation/views/sales_team/sales_home_screen.dart';
+import '../../presentation/views/sales_team/sales_team_screen.dart';
+import '../middleware/role_guard.dart';
+import '../../core/startup/lazy_load.dart';
 import '../../presentation/controllers/contact_controller.dart';
 
 
@@ -168,6 +173,29 @@ class AppPages {
         Get.lazyPut(() => DashboardController());
         Get.lazyPut(() => ProductController());
         Get.lazyPut(() => NotificationController());
+      }),
+      customTransition: FadeScaleGetTransition(),
+      transitionDuration: const Duration(milliseconds: 350),
+    ),
+
+    // 2b. SALES ROLE
+    GetPage(
+      name: AppRoutes.salesHome,
+      page: () => const SalesHomeScreen(),
+      middlewares: [RoleGuard({'sales', 'admin'})],
+      binding: BindingsBuilder(() {
+        warmUp<SalesTeamController>();
+        warmUp<OrderController>();
+      }),
+      customTransition: FadeScaleGetTransition(),
+      transitionDuration: const Duration(milliseconds: 350),
+    ),
+    GetPage(
+      name: AppRoutes.salesTeam,
+      page: () => const SalesTeamScreen(),
+      middlewares: [RoleGuard({'admin'})],
+      binding: BindingsBuilder(() {
+        warmUp<SalesTeamController>();
       }),
       customTransition: FadeScaleGetTransition(),
       transitionDuration: const Duration(milliseconds: 350),

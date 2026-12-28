@@ -127,8 +127,8 @@ class _LocationDetailCard extends StatelessWidget {
             end: Alignment.bottomRight,
             colors: Theme.of(context).brightness == Brightness.dark
                 ? const [
-              Color(0xFF1C1C1C),
-              Color(0xFF0D0D0D),
+              Color(0xFF35190B),
+              Color(0xFF240E04),
             ]
                 : [Colors.white, const Color(0xFFFCF7EA)],
           ),

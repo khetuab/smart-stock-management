@@ -4,8 +4,9 @@ import '../../data/services/google_sheets_service.dart';
 import '../../data/services/cloudinary_service.dart';
 import '../../data/models/product_model.dart';
 import '../../core/utils/helpers.dart';
+import '../../core/startup/lazy_load.dart';
 
-class ProductController extends GetxController {
+class ProductController extends GetxController with LazyLoadMixin {
   final GoogleSheetsService _sheets = GoogleSheetsService();
   final CloudinaryService _cloudinary = CloudinaryService();
 
@@ -62,16 +63,29 @@ class ProductController extends GetxController {
 
   // in product_controller.dart
   static ProductController get to {
-    if (Get.isRegistered<ProductController>()) return Get.find<ProductController>();
-    return Get.put(ProductController(), permanent: true);
+    if (Get.isRegistered<ProductController>()) return Get.find<ProductController>()..ensureLoaded();
+    return Get.put(ProductController(), permanent: true)..ensureLoaded();
   }
+  bool _loadedFresh = false;
+
   @override
-  void onInit() {
-    super.onInit();
-    loadProducts();
+  Future<void> performInitialLoad() => loadProducts();
+
+  /// Paints the last known catalogue instantly (saved on this device) so the
+  /// first screen is never empty while the fresh copy downloads.
+  void _paintFromDeviceCache() {
+    if (products.isNotEmpty) return;
+    try {
+      final cached = _sheets.cachedSheetData('Products');
+      if (cached == null) return;
+      products.assignAll(_parseProducts(cached));
+      _updateCategories();
+      applyFilters();
+    } catch (_) {}
   }
 
   Future<void> loadProducts() async {
+    _paintFromDeviceCache();
     int retries = 3;
     while (retries > 0) {
       try {
@@ -80,6 +94,12 @@ class ProductController extends GetxController {
 
         final data = await _sheets.getSheetDataWithHeaders('Products');
         final loadedProducts = _parseProducts(data);
+        // A momentarily empty answer must not wipe a good cached catalogue.
+        if (loadedProducts.isEmpty && !_loadedFresh && products.isNotEmpty) {
+          isLoading.value = false;
+          break;
+        }
+        _loadedFresh = true;
         products.assignAll(loadedProducts);
 
         _updateCategories();

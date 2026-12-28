@@ -94,7 +94,7 @@ class CustomerHomeScreen extends GetView<ProductController> {
                     style: const TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.bold,
-                      fontSize: 17,
+                      fontSize: 12,
                       shadows: [Shadow(color: Colors.black38, blurRadius: 8, offset: Offset(0, 2))],
                     ),
                   ),
@@ -156,7 +156,7 @@ class CustomerHomeScreen extends GetView<ProductController> {
             // ── Promo banner ──
             const SliverToBoxAdapter(
               child: DelayedReveal(
-                delay: Duration(seconds: 5),
+               // delay: Duration(seconds: 5),
                 child: PromotionBannerCarousel(),
               ),
             ),

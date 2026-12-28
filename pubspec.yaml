@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.1.5+20
+version: 1.1.6+21
 
 environment:
   sdk: ^3.11.0
@@ -80,22 +80,27 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^6.0.0
 
+flutter_launcher_icons:
+  image_path: "assets/icon/icon.png"
+  remove_alpha_ios: true
+  android: true
+  ios: true
+  background_color_ios: "#240E04"
+
 flutter_native_splash:
-  color: "#0D0D0D"
+  color: "#240E04"
   image: assets/icon/splash_logo.png
+  android: true
+  ios: true
+
   android_12:
-    color: "#0D0D0D"
+    color: "#240E04"
     image: assets/icon/splash_logo.png
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is
   # activated in the `analysis_options.yaml` file located at the root of your
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
-flutter_launcher_icons:
-  image_path: "assets/icon/icon.png"
-  remove_alpha_ios: true
-  android: true
-  ios: true
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -110,6 +115,8 @@ flutter:
 
   assets:
     - assets/logo.png
+    - assets/icon/icon.png
+    - assets/icon/splash_logo.png
     - assets/secrets/service_account.json
   # To add assets to your application, add an assets section, like this:
   # assets:

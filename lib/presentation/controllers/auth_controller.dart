@@ -6,7 +6,16 @@ import 'package:get/get.dart';
 import '../../data/models/user_model.dart';
 import '../../data/services/google_sheets_service.dart';
 import '../../data/services/shared_preferences_service.dart';
+import '../../core/startup/lazy_load.dart';
 import '../views/auth/customer_welcome_screen.dart';
+import 'dashboard_controller.dart';
+import 'debt_controller.dart';
+import 'order_controller.dart';
+import 'purchase_controller.dart';
+import 'report_controller.dart';
+import 'sale_controller.dart';
+import 'sales_team_controller.dart';
+import 'user_management_controller.dart';
 
 class AuthController extends GetxController {
   final SharedPreferencesService _prefs = SharedPreferencesService();
@@ -27,11 +36,44 @@ class AuthController extends GetxController {
   var errorMessage = ''.obs;
   var obscurePassword = true.obs;
 
-  // 'admin' or 'customer' — set from the 'Role' column of the Users sheet
+  // 'admin', 'sales' or 'customer' — set from the 'Role' column of the Users sheet
   var role = 'customer'.obs;
 
   // Directly driven by the role observable
   bool get isAdmin => role.value.trim().toLowerCase() == 'admin';
+
+  /// A salesperson account (created by the admin). Sellers handle orders and
+  /// record sales, but cannot manage products, users, purchases or settings.
+  bool get isSales => role.value.trim().toLowerCase() == 'sales';
+
+  /// Admin OR salesperson — anyone who works the "shop side" of orders.
+  bool get isStaff => isAdmin || isSales;
+
+  /// A different account just signed in (or out). Everything that is loaded
+  /// per role — orders, dashboard analytics, sales, debts… — must be fetched
+  /// again for the new account, and the previous account's data must not
+  /// stay in memory. Controllers only reload when their screen opens.
+  void _resetRoleScopedControllers() {
+    void reset<T extends LazyLoadMixin>() {
+      if (Get.isRegistered<T>()) Get.find<T>().resetLoad();
+    }
+
+    reset<OrderController>();
+    reset<DashboardController>();
+    reset<SaleController>();
+    reset<SalesTeamController>();
+    reset<DebtController>();
+    reset<PurchaseController>();
+    reset<ReportController>();
+    reset<UserManagementController>();
+  }
+
+  /// Where this account lands after logging in.
+  String get homeRoute {
+    if (isAdmin) return '/dashboard';
+    if (isSales) return '/sales-home';
+    return '/customer-home';
+  }
 
   @override
   void onInit() {
@@ -85,7 +127,9 @@ class AuthController extends GetxController {
 
     try {
       await _sheets.init();
-      final data = await _sheets.getSheetDataWithHeaders('Users');
+      // Fresh read: the row number below is derived from this snapshot.
+      final data = GoogleSheetsService.rowsToColumnMap(
+          await _sheets.readSheet('Users', fresh: true));
       final usernames = List<String>.from((data['Username'] ?? []).map((e) => e.toString()));
       final roles = List<String>.from((data['Role'] ?? []).map((e) => e.toString()));
 
@@ -167,12 +211,15 @@ class AuthController extends GetxController {
         await _prefs.saveRole(matchedRole);
         if (isAdmin) {
           await _prefs.saveDeviceRole('admin');
+        } else if (isSales) {
+          await _prefs.saveDeviceRole('sales');
         }
 
         _showSnackbar('Welcome Back!', 'Login successful', isError: false);
+        _resetRoleScopedControllers();
 
         // Navigate based on assigned role
-        Get.offAllNamed(isAdmin ? '/dashboard' : '/customer-home');
+        Get.offAllNamed(homeRoute);
       } else {
         errorMessage.value = 'Invalid username or password, please try again';
         _showSnackbar('Login Failed', errorMessage.value, isError: true);
@@ -288,6 +335,51 @@ class AuthController extends GetxController {
     Get.offAllNamed('/customer-home');
   }
 
+  // ==================== SALES ACCOUNTS (admin only) ====================
+  /// Creates a new salesperson login. Returns null on success, otherwise a
+  /// short error message to show the admin.
+  Future<String?> createSalesAccount({
+    required String username,
+    required String password,
+    required String phone,
+  }) async {
+    if (!isAdmin) return 'Only the admin can add salespeople';
+
+    final u = username.trim();
+    final p = password.trim();
+    final ph = phone.trim();
+    if (u.isEmpty || p.isEmpty || ph.isEmpty) return 'Please fill in all fields';
+    if (p.length < 6) return 'Password must be at least 6 characters';
+
+    try {
+      await _sheets.init();
+      await _sheets.createSheetIfNotExists('Users');
+
+      // Fresh read: never decide "is this name free?" from a stale copy.
+      final rows = await _sheets.readSheet('Users', fresh: true);
+      final data = GoogleSheetsService.rowsToColumnMap(rows);
+      final usernames = (data['Username'] ?? []).map((e) => e.toString().trim().toLowerCase());
+      final phones = (data['Phone'] ?? []).map((e) => e.toString().trim());
+
+      if (usernames.contains(u.toLowerCase())) {
+        return 'That username is already taken. Please choose another.';
+      }
+      if (phones.contains(ph)) {
+        return 'An account with this phone number already exists.';
+      }
+
+      final nextId = (data['ID'] ?? []).length + 1;
+      await _sheets.appendToSheet(
+        sheetName: 'Users',
+        rowData: [nextId.toString(), u, p, DateTime.now().toIso8601String(), 'sales', ph],
+        defaultHeaders: ['ID', 'Username', 'Password', 'Created At', 'Role', 'Phone'],
+      );
+      return null;
+    } catch (e) {
+      return _friendlyError(e, fallback: 'Could not create the account. Please try again.');
+    }
+  }
+
   // ==================== PASSWORD VERIFICATION ====================
   Future<bool> verifyUserPassword(String enteredPassword) async {
     final trimmedPassword = enteredPassword.trim();
@@ -320,6 +412,7 @@ class AuthController extends GetxController {
       username.value = '';
       phone.value = '';
       role.value = 'customer';
+      _resetRoleScopedControllers();
 
       _showSnackbar('Logged Out', 'You have been logged out successfully', isError: false);
       Get.offAllNamed('/login');
@@ -337,6 +430,7 @@ class AuthController extends GetxController {
       username.value = '';
       phone.value = '';
       role.value = 'customer';
+      _resetRoleScopedControllers();
 
       Get.offAll(() => const CustomerWelcomeScreen());
     } catch (e) {
@@ -403,14 +497,16 @@ class AuthController extends GetxController {
     final ids = data['ID'] ?? [];
     final dates = data['Created At'] ?? [];
     final roles = data['Role'] ?? [];
+    final phones = data['Phone'] ?? [];
 
     for (int i = 0; i < usernames.length; i++) {
       users.add(User(
         id: i < ids.length ? ids[i]?.toString() ?? '' : '',
         username: usernames[i]?.toString() ?? '',
-        password: passwords[i]?.toString() ?? '',
+        password: i < passwords.length ? passwords[i]?.toString() ?? '' : '',
         role: i < roles.length ? (roles[i]?.toString().trim() ?? '') : '',
         createdAt: i < dates.length ? dates[i]?.toString() ?? '' : '',
+        phone: i < phones.length ? phones[i]?.toString() : null,
       ));
     }
     return users;

@@ -1,3 +1,4 @@
+import '../../core/startup/lazy_load.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../core/utils/error_helper.dart';
@@ -14,13 +15,13 @@ import 'auth_controller.dart';
 /// posts the owner types in manually (admin Social Links screen) — the old
 /// external RSS "feed URL" approach was removed. The Media Hub renders each
 /// saved link as a card that opens the post in its app/browser.
-class SocialLinksController extends GetxController {
+class SocialLinksController extends GetxController with LazyLoadMixin {
   final GoogleSheetsService _sheets = GoogleSheetsService();
   AuthController get _auth => Get.find<AuthController>();
 
   static SocialLinksController get to {
-    if (Get.isRegistered<SocialLinksController>()) return Get.find<SocialLinksController>();
-    return Get.put(SocialLinksController(), permanent: true);
+    if (Get.isRegistered<SocialLinksController>()) return Get.find<SocialLinksController>()..ensureLoaded();
+    return Get.put(SocialLinksController(), permanent: true)..ensureLoaded();
   }
 
   var whatsapp = ''.obs;
@@ -99,9 +100,8 @@ class SocialLinksController extends GetxController {
   List<String> manualPostsFor(String platform) => split(postsRxFor(platform).value);
 
   @override
-  void onInit() {
-    super.onInit();
-    loadLinks();
+  Future<void> performInitialLoad() async {
+    await loadLinks();
   }
 
   Future<void> loadLinks() async {

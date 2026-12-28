@@ -102,8 +102,13 @@ class AzanController extends GetxController with WidgetsBindingObserver {
       });
     }
 
-    refreshPermissions();
-    reschedule(); // extends the 14-day horizon on every app start
+    // Extends the 14-day horizon on every app start — but off the launch
+    // path, so the first screen is not competing with network + platform
+    // calls.
+    Future<void>.delayed(const Duration(seconds: 4), () {
+      refreshPermissions();
+      reschedule();
+    });
   }
 
   @override
@@ -299,7 +304,9 @@ class AzanController extends GetxController with WidgetsBindingObserver {
     final end = now.add(const Duration(days: _horizonDays));
     final months = <DateTime>{DateTime(now.year, now.month), DateTime(end.year, end.month)};
 
-    final islamic = IslamicController.to;
+    final islamic = Get.isRegistered<IslamicController>()
+        ? Get.find<IslamicController>()
+        : Get.put(IslamicController(), permanent: true);
     final out = <String, Map<String, dynamic>>{};
 
     for (final m in months) {

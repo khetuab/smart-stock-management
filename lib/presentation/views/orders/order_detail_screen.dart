@@ -7,6 +7,7 @@ import '../../controllers/order_controller.dart';
 import '../../controllers/auth_controller.dart';
 import '../../controllers/dashboard_controller.dart';
 import '../../widgets/app_kits_collection.dart';
+import '../../controllers/sales_team_controller.dart';
 import 'order_chat_screen.dart';
 
 class OrderDetailScreen extends GetView<OrderController> {
@@ -63,7 +64,7 @@ class OrderDetailScreen extends GetView<OrderController> {
                   children: [
                     const Icon(Icons.verified_rounded, size: 16, color: Colors.green),
                     const SizedBox(width: 6),
-                    Text('Approved by Admin'.tr, style: const TextStyle(color: Colors.green, fontWeight: FontWeight.w600)),
+                    Text(order.assignedTo.isNotEmpty ? '${'Approved by'.tr} ${order.assignedTo}' : 'Approved by Admin'.tr, style: const TextStyle(color: Colors.green, fontWeight: FontWeight.w600)),
                   ],
                 ),
               ],
@@ -112,8 +113,14 @@ class OrderDetailScreen extends GetView<OrderController> {
                 ),
               ).animate().fadeIn(delay: 100.ms, duration: 300.ms),
 
-              // Admin-only negotiation control
-              if (auth.isAdmin && order.isPending) ...[
+              // Who is handling this order (staff only)
+              if (auth.isStaff) ...[
+                const SizedBox(height: 16),
+                _HandledByCard(order: order),
+              ],
+
+              // Staff negotiation control
+              if (auth.isStaff && controller.canManage(order) && order.isPending) ...[
                 const SizedBox(height: 16),
                 SectionCard(
                   child: Column(
@@ -134,7 +141,7 @@ class OrderDetailScreen extends GetView<OrderController> {
 
               const SizedBox(height: 24),
 
-              if (auth.isAdmin && order.isPending)
+              if (auth.isStaff && controller.canManage(order) && order.isPending)
                 Row(
                   children: [
                     Expanded(
@@ -165,7 +172,7 @@ class OrderDetailScreen extends GetView<OrderController> {
                   ],
                 ).animate().fadeIn(delay: 200.ms, duration: 300.ms),
 
-              if (auth.isAdmin && order.isApproved)
+              if (auth.isStaff && controller.canManage(order) && order.isApproved)
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton.icon(
@@ -180,7 +187,7 @@ class OrderDetailScreen extends GetView<OrderController> {
                   ),
                 ),
 
-              if (!auth.isAdmin && order.isPending)
+              if (!auth.isStaff && controller.canManage(order) && order.isPending)
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
@@ -379,6 +386,127 @@ class _PriceProposalRowState extends State<_PriceProposalRow> {
           child: Text('Send'.tr),
         ),
       ],
+    );
+  }
+}
+
+/// Staff-only card: who handles the order, with take / release / assign.
+class _HandledByCard extends StatelessWidget {
+  final dynamic order;
+  const _HandledByCard({required this.order});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final c = Get.find<OrderController>();
+    final auth = Get.find<AuthController>();
+    final mine = order.assignedTo == auth.username.value;
+
+    return SectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Handled by'.tr,
+              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Icon(order.isAssigned ? Icons.person_rounded : Icons.inbox_rounded,
+                  size: 18, color: scheme.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  order.isAssigned
+                      ? (mine ? 'You'.tr : order.assignedTo as String)
+                      : 'Nobody yet'.tr,
+                  style: TextStyle(
+                      fontWeight: FontWeight.w600, color: scheme.onSurface),
+                ),
+              ),
+            ],
+          ),
+          if (order.isPending) ...[
+            const SizedBox(height: 12),
+            if (auth.isSales && !order.isAssigned)
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () => c.claimOrder(order.id as String),
+                  icon: const Icon(Icons.back_hand_rounded),
+                  label: Text('Take this order'.tr),
+                ),
+              ),
+            if (auth.isSales && mine)
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () => c.assignOrder(order.id as String, ''),
+                  icon: const Icon(Icons.undo_rounded),
+                  label: Text('Release order'.tr),
+                ),
+              ),
+            if (auth.isAdmin)
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () => _pick(context, c),
+                  icon: const Icon(Icons.swap_horiz_rounded),
+                  label: Text(order.isAssigned
+                      ? 'Reassign'.tr
+                      : 'Assign to salesperson'.tr),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _pick(BuildContext context, OrderController c) async {
+    final team = SalesTeamController.to;
+    await team.load();
+    final sellers = team.sellers.toList();
+    Get.bottomSheet(
+      Container(
+        decoration: BoxDecoration(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              ListTile(
+                title: Text('Assign to salesperson'.tr,
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+              ),
+              if (sellers.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text('No salespeople yet'.tr),
+                ),
+              for (final u in sellers)
+                ListTile(
+                  leading: const Icon(Icons.person_rounded),
+                  title: Text(u.username),
+                  onTap: () {
+                    Get.back();
+                    c.assignOrder(order.id as String, u.username);
+                  },
+                ),
+              if (order.isAssigned)
+                ListTile(
+                  leading: const Icon(Icons.person_off_rounded),
+                  title: Text('Unassign'.tr),
+                  onTap: () {
+                    Get.back();
+                    c.assignOrder(order.id as String, '');
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

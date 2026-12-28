@@ -31,7 +31,7 @@ class CreateOrderScreen extends GetView<OrderController> {
     // themselves. The FAB on OrderListScreen already hides this path,
     // but this screen is reachable by route name too, so it needs its
     // own guard rather than relying solely on the caller behaving.
-    if (auth.isAdmin) {
+    if (auth.isStaff) {
       return Scaffold(
         appBar: AppBar(
           title: Text('Create Order'.tr),

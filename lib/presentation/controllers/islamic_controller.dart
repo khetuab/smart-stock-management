@@ -1,5 +1,6 @@
 // lib/presentation/controllers/islamic_controller.dart
 
+import '../../core/startup/lazy_load.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -15,15 +16,15 @@ import 'package:geocoding/geocoding.dart' as geo;
 
 import 'azan_controller.dart';
 
-class IslamicController extends GetxController {
+class IslamicController extends GetxController with LazyLoadMixin {
   final SharedPreferencesService _prefs = SharedPreferencesService();
 
   // ====== MAKE IT A SINGLETON ======
   static IslamicController get to {
     if (Get.isRegistered<IslamicController>()) {
-      return Get.find<IslamicController>();
+      return Get.find<IslamicController>()..ensureLoaded();
     }
-    return Get.put(IslamicController(), permanent: true);
+    return Get.put(IslamicController(), permanent: true)..ensureLoaded();
   }
 
   // Prayer Times
@@ -83,10 +84,16 @@ class IslamicController extends GetxController {
     super.onInit();
     calculationMethod.value = _prefs.getInt('prayerCalcMethod') ?? 3;
     asrSchool.value = _prefs.getInt('prayerAsrSchool') ?? 0;
+  }
+
+  /// Network, GPS-compass and the 1-second ticker only start once an Islamic
+  /// screen is actually opened (they used to run at every app launch).
+  @override
+  Future<void> performInitialLoad() async {
     _loadHijriDate();
-    fetchPrayerTimes();
     startQiblaCompass();
     _startCountdownTicker();
+    await fetchPrayerTimes();
   }
 
   @override

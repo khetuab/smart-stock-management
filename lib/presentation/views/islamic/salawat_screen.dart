@@ -133,8 +133,8 @@ class _SalawatCard extends StatelessWidget {
             gradient: isDark
                 ?const LinearGradient(
               colors: [
-                Color(0xFF1C1C1C),
-                Color(0xFF0D0D0D),
+                Color(0xFF35190B),
+                Color(0xFF240E04),
               ],
             )
                 : const LinearGradient(colors: [Color(0xFFFFFDF7), Color(0xFFFBF5E8)]),

@@ -3,12 +3,14 @@ import 'package:get/get.dart';
 import '../../data/services/google_sheets_service.dart';
 import '../../data/models/product_model.dart';
 import '../../data/models/sale_model.dart';
+import '../../core/startup/lazy_load.dart';
 import '../../core/utils/helpers.dart';
+import 'auth_controller.dart';
 import 'debt_controller.dart';
 import 'product_controller.dart';
 import 'dashboard_controller.dart';
 
-class SaleController extends GetxController {
+class SaleController extends GetxController with LazyLoadMixin {
   final GoogleSheetsService _sheets = GoogleSheetsService();
   final ProductController _productController = Get.find<ProductController>();
   final DashboardController _dashboardController = Get.find<DashboardController>();
@@ -41,15 +43,25 @@ class SaleController extends GetxController {
   List<Map<String, dynamic>> _lastSaleItems = [];
 
   static SaleController get to {
-    if (Get.isRegistered<SaleController>()) return Get.find<SaleController>();
-    return Get.put(SaleController(), permanent: true);
+    final c = Get.isRegistered<SaleController>()
+        ? Get.find<SaleController>()
+        : Get.put(SaleController(), permanent: true);
+    c.ensureLoaded();
+    return c;
   }
 
   @override
-  void onInit() {
-    super.onInit();
-    loadSales();
+  Future<void> performInitialLoad() => loadSales();
+
+  @override
+  void onLoadReset() {
+    sales.clear();
+    filteredSales.clear();
   }
+
+  /// A salesperson only ever sees (and reports on) their OWN sales.
+  bool get _sellerOnly => Get.find<AuthController>().isSales;
+  String get _me => Get.find<AuthController>().username.value.trim().toLowerCase();
 
   Future<void> loadSales() async {
     try {
@@ -57,7 +69,11 @@ class SaleController extends GetxController {
       await _sheets.init();
 
       final data = await _sheets.getSheetDataWithHeaders('Sales');
-      sales.value = _parseSales(data);
+      var parsed = _parseSales(data);
+      if (_sellerOnly) {
+        parsed = parsed.where((s) => s.soldBy.trim().toLowerCase() == _me).toList();
+      }
+      sales.value = parsed;
       applySaleFilters();
     } catch (e) {
       print('Error loading sales: $e');
@@ -83,6 +99,7 @@ class SaleController extends GetxController {
     final customerNames = data['customerName'] ?? [];
     final customerPhones = data['customerPhone'] ?? [];
     final amountPaids = data['amountPaid'] ?? [];
+    final soldBys = data['soldBy'] ?? [];
 
     for (int i = 0; i < ids.length; i++) {
       final status = i < statuses.length ? statuses[i]?.toString() ?? 'completed' : 'completed';
@@ -107,6 +124,7 @@ class SaleController extends GetxController {
         amountPaid: i < amountPaids.length
             ? double.tryParse(amountPaids[i]?.toString() ?? '0') ?? (isCredit ? 0.0 : total)
             : (isCredit ? 0.0 : total),
+        soldBy: i < soldBys.length ? soldBys[i]?.toString() ?? '' : '',
       ));
     }
     return sales;
@@ -221,7 +239,10 @@ class SaleController extends GetxController {
   Future<void> applyDebtPayment(String saleId, double amount) async {
     try {
       await _sheets.init();
-      final data = await _sheets.getSheetDataWithHeaders('Sales');
+      // Fresh read: this rewrites the whole sheet, so it must never start
+      // from a cached copy.
+      final data = GoogleSheetsService.rowsToColumnMap(
+          await _sheets.readSheet('Sales', fresh: true));
       if (data.isEmpty) return;
 
       final ids = data['id'] ?? [];
@@ -366,6 +387,9 @@ class SaleController extends GetxController {
       final creditNow = isCreditSale.value;
       final custName = customerName.value.trim();
       final custPhone = customerPhone.value.trim();
+      // Who made this sale — feeds the admin's "best seller" ranking.
+      final soldByName = Get.find<AuthController>().username.value.trim();
+      await _sheets.ensureColumns('Sales', ['soldBy']);
 
       Product? firstProduct;
       double totalQuantity = 0;
@@ -382,18 +406,6 @@ class SaleController extends GetxController {
         totalQuantity += quantity;
         totalAmountAccum += total;
 
-        // Before appending rows in completeSale():
-        final existingSalesData = await _sheets.getSheetDataWithHeaders('Sales');
-        if (existingSalesData.isEmpty) {
-          await _sheets.writeToSheet(
-            sheetName: 'Sales',
-            values: [[
-              'id', 'productId', 'productName', 'quantity', 'sellingPrice',
-              'total', 'date', 'time', 'status', 'isCredit', 'customerName',
-              'customerPhone', 'amountPaid', 'listedPrice'
-            ]],
-          );
-        }
         await _sheets.appendToSheet(
           sheetName: 'Sales',
           rowData: [
@@ -411,6 +423,12 @@ class SaleController extends GetxController {
             custPhone,
             (creditNow ? 0.0 : total).toString(),
             listedPrice.toString(),
+            soldByName,
+          ],
+          defaultHeaders: const [
+            'id', 'productId', 'productName', 'quantity', 'sellingPrice',
+            'total', 'date', 'time', 'status', 'isCredit', 'customerName',
+            'customerPhone', 'amountPaid', 'listedPrice', 'soldBy'
           ],
         );
 
@@ -434,6 +452,7 @@ class SaleController extends GetxController {
           customerName: custName,
           customerPhone: custPhone,
           amountPaid: creditNow ? 0.0 : totalAmountAccum,
+          soldBy: soldByName,
         );
       }
 

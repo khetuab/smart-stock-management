@@ -1,3 +1,4 @@
+import '../../core/startup/lazy_load.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -7,7 +8,7 @@ import '../../data/services/cloudinary_service.dart';
 import '../../data/services/google_sheets_service.dart';
 import 'auth_controller.dart';
 
-class PromotionController extends GetxController {
+class PromotionController extends GetxController with LazyLoadMixin {
   final GoogleSheetsService _sheets = GoogleSheetsService();
   AuthController get _auth => Get.find<AuthController>();
   final CloudinaryService _cloudinary = CloudinaryService();
@@ -17,8 +18,8 @@ class PromotionController extends GetxController {
   var isUploadingImage = false.obs;
 
   static PromotionController get to {
-    if (Get.isRegistered<PromotionController>()) return Get.find<PromotionController>();
-    return Get.put(PromotionController(), permanent: true);
+    if (Get.isRegistered<PromotionController>()) return Get.find<PromotionController>()..ensureLoaded();
+    return Get.put(PromotionController(), permanent: true)..ensureLoaded();
   }
 
   var promotions = <PromotionModel>[].obs;
@@ -34,9 +35,8 @@ class PromotionController extends GetxController {
   bool get isAdmin => _auth.isAdmin;
 
   @override
-  void onInit() {
-    super.onInit();
-    loadPromotions();
+  Future<void> performInitialLoad() async {
+    await loadPromotions();
   }
 
   /// Only banners a CUSTOMER should ever see — sorted so the ones the

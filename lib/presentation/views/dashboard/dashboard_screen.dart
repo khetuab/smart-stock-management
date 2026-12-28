@@ -61,7 +61,7 @@ class DashboardScreen extends GetView<DashboardController> {
                       style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.bold,
-                        fontSize: 18,
+                        fontSize: 12,
                         shadows: [
                           Shadow(
                             color: Colors.black38,
@@ -155,11 +155,6 @@ class DashboardScreen extends GetView<DashboardController> {
               ),
               const SliverToBoxAdapter(
                 child: SizedBox(height: 8),
-              ),
-
-// ── Ethiopia locations map ──
-              const SliverToBoxAdapter(
-                child: LocationShowcaseWidget(),
               ),
 
               SliverToBoxAdapter(
@@ -317,6 +312,12 @@ class DashboardScreen extends GetView<DashboardController> {
                   ),
                 ),
               ),
+
+              // ── Ethiopia locations map (last section of the dashboard) ──
+              const SliverToBoxAdapter(
+                child: LocationShowcaseWidget(),
+              ),
+              const SliverToBoxAdapter(child: SizedBox(height: 24)),
             ],
           ),
         );

@@ -1,3 +1,4 @@
+import '../../controllers/auth_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../../app/themes/app_theme.dart';
@@ -19,7 +20,7 @@ class IslamicHubScreen extends GetView<IslamicController> {
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      bottomNavigationBar: const BottomNavBar(currentIndex: 4),
+      bottomNavigationBar: Get.find<AuthController>().isSales ? const BottomNavBar.sales(currentIndex: 3) : const BottomNavBar(currentIndex: 4),
       body: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
         slivers: [

@@ -1,3 +1,4 @@
+import '../../core/startup/lazy_load.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:smart_stock/presentation/controllers/product_controller.dart';
@@ -6,7 +7,7 @@ import '../../data/models/sale_model.dart';
 import '../../data/models/purchase_model.dart';
 import '../../data/models/product_model.dart';
 
-class ReportController extends GetxController {
+class ReportController extends GetxController with LazyLoadMixin {
   final GoogleSheetsService _sheets = GoogleSheetsService();
 
   var isLoading = false.obs;
@@ -33,7 +34,18 @@ class ReportController extends GetxController {
     // Default to start of current month normalized to 00:00:00
     reportStartDate.value = DateTime(now.year, now.month, 1);
     reportEndDate.value = DateTime(now.year, now.month, now.day, 23, 59, 59);
-    generateReport();
+  }
+
+  @override
+  Future<void> performInitialLoad() async {
+    await generateReport();
+  }
+
+  @override
+  void onLoadReset() {
+    final now = DateTime.now();
+    reportStartDate.value = DateTime(now.year, now.month, 1);
+    reportEndDate.value = DateTime(now.year, now.month, now.day, 23, 59, 59);
   }
 
   /// Helper to safely parse dates, string formats, and Google Sheets numeric serial dates (e.g. "46227")

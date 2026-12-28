@@ -238,7 +238,7 @@ class _UserCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
-                    isAdmin ? 'Admin'.tr : 'Customer'.tr,
+                    isAdmin ? 'Admin'.tr : (user.role.trim().toLowerCase() == 'sales' ? 'Sales'.tr : 'Customer'.tr),
                     style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: isAdmin ? scheme.primary : scheme.onSurfaceVariant),
                   ),
                 ),

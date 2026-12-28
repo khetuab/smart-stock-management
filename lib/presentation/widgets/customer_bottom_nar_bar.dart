@@ -251,12 +251,12 @@ class _NavTileState extends State<_NavTile> {
                                   color: iconColor,
                                 ),
                               ),
-                              if (widget.showBadge)
-                                Positioned(
-                                  right: -2,
-                                  top: -2,
-                                  child: _Badge(color: scheme.error),
-                                ),
+                              // if (widget.showBadge)
+                              //   Positioned(
+                              //     right: -2,
+                              //     top: -2,
+                              //     child: _Badge(color: scheme.error),
+                              //   ),
                             ],
                           ),
                         ),

@@ -1,3 +1,4 @@
+import '../../controllers/auth_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../../data/models/product_model.dart';
@@ -526,7 +527,7 @@ class SaleScreen extends GetView<SaleController> {
           ),
         ],
       ),
-      bottomNavigationBar: const BottomNavBar(currentIndex: 2),
+      bottomNavigationBar: Get.find<AuthController>().isSales ? const BottomNavBar.sales(currentIndex: 2) : const BottomNavBar(currentIndex: -1),
     );
   }
 

@@ -193,7 +193,7 @@ class _BannerCard extends StatelessWidget {
                   padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(color: promo.linkColor, shape: BoxShape.circle),
                   // Fix: Use FaIcon instead of Icon casting
-                  child: FaIcon(promo.linkIcon as FaIconData?, size: 14, color: Colors.white),
+                  child: _linkIconWidget(promo.linkIcon),
                 ),
               ),
           ],
@@ -201,4 +201,16 @@ class _BannerCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// linkIcon is either a Material IconData (youtube, link, none) or a
+/// Font Awesome icon (telegram, whatsapp, ...). Render each correctly.
+Widget _linkIconWidget(Object icon) {
+  if (icon is FaIconData) {
+    return FaIcon(icon, size: 14, color: Colors.white);
+  }
+  if (icon is IconData) {
+    return Icon(icon, size: 14, color: Colors.white);
+  }
+  return const Icon(Icons.open_in_browser_rounded, size: 14, color: Colors.white);
 }

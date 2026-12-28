@@ -108,7 +108,7 @@ class QuranReaderScreen extends GetView<QuranReaderController> {
                   tone: tone,
                   onPickSurah: () => _showSurahPicker(context),
                 ),
-                _TranslationRail(controller: controller, tone: tone),
+                //_TranslationRail(controller: controller, tone: tone),
                 Expanded(child: _body(tone)),
                 _Dock(controller: controller, tone: tone),
               ],

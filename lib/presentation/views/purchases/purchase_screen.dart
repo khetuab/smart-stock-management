@@ -415,7 +415,7 @@ class PurchaseScreen extends GetView<PurchaseController> {
           }),
         ],
       ),
-      bottomNavigationBar: const BottomNavBar(currentIndex: 3),
+      bottomNavigationBar: const BottomNavBar(currentIndex: -1),
     );
   }
 

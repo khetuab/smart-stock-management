@@ -1,14 +1,15 @@
+import '../../core/startup/lazy_load.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../data/models/user_model.dart';
 import 'auth_controller.dart';
 
-class UserManagementController extends GetxController {
+class UserManagementController extends GetxController with LazyLoadMixin {
   AuthController get _auth => Get.find<AuthController>();
 
   static UserManagementController get to {
-    if (Get.isRegistered<UserManagementController>()) return Get.find<UserManagementController>();
-    return Get.put(UserManagementController(), permanent: true);
+    if (Get.isRegistered<UserManagementController>()) return Get.find<UserManagementController>()..ensureLoaded();
+    return Get.put(UserManagementController(), permanent: true)..ensureLoaded();
   }
 
   var users = <User>[].obs;
@@ -17,9 +18,8 @@ class UserManagementController extends GetxController {
   var updatingUsername = ''.obs; // which row's button is mid-request, for a per-row spinner
 
   @override
-  void onInit() {
-    super.onInit();
-    loadUsers();
+  Future<void> performInitialLoad() async {
+    await loadUsers();
   }
 
   List<User> get filteredUsers {

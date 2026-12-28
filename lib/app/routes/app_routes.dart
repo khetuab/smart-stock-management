@@ -54,6 +54,8 @@ class AppRoutes {
   static const String roleSelection = '/role-selection';
   static const String customerWelcome = '/customer-welcome';
   static const String customerHome = '/customer-home';
+  static const String salesHome = '/sales-home';
+  static const String salesTeam = '/sales-team';
   static const String customerSettings = '/customer-settings';
 
   // ─────────────────────────────────────────────────────────────────

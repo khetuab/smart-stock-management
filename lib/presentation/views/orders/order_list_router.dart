@@ -10,6 +10,6 @@ class OrderListRouter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final auth = Get.find<AuthController>();
-    return auth.isAdmin ? const AdminOrderListScreen() : const CustomerOrderListScreen();
+    return auth.isStaff ? const AdminOrderListScreen() : const CustomerOrderListScreen();
   }
 }

@@ -39,6 +39,8 @@ class LanguageSelectionScreen extends StatelessWidget {
     final role = prefs.getRole();
     if (isLoggedIn && role == 'admin') {
       Get.offAllNamed(AppRoutes.dashboard);
+    } else if (isLoggedIn && role == 'sales') {
+      Get.offAllNamed(AppRoutes.salesHome);
     } else {
       Get.offAllNamed(AppRoutes.customerHome);
     }
@@ -80,13 +82,13 @@ class LanguageSelectionScreen extends StatelessWidget {
             decoration: BoxDecoration(
               gradient: isDark
                   ? const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
                 colors: [
-                  Color(0xFF1C1C1C),
+                  Color(0xFF35190B),
                   Color(0xFF050505),
                 ],
-                    )
+              )
                   : MejlisPalette.emeraldGradient,
             ),
           ),
@@ -176,7 +178,7 @@ class LanguageSelectionScreen extends StatelessWidget {
 
                     // Language cards
                     ...languages.asMap().entries.map(
-                      (entry) => Padding(
+                          (entry) => Padding(
                         padding: const EdgeInsets.only(bottom: 12),
                         child: _buildLangButton(context, entry.value, entry.key),
                       ),
@@ -242,12 +244,12 @@ class LanguageSelectionScreen extends StatelessWidget {
         ),
       ),
     ).animate().fadeIn(delay: (350 + index * 90).ms, duration: 420.ms).slideX(
-          begin: 0.08,
-          end: 0,
-          delay: (350 + index * 90).ms,
-          duration: 420.ms,
-          curve: Curves.easeOutCubic,
-        );
+      begin: 0.08,
+      end: 0,
+      delay: (350 + index * 90).ms,
+      duration: 420.ms,
+      curve: Curves.easeOutCubic,
+    );
   }
 }
 

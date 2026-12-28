@@ -2,7 +2,7 @@ import 'package:get/get.dart';
 import 'package:smart_stock/presentation/controllers/islamic_controller.dart';
 import 'package:smart_stock/presentation/controllers/order_controller.dart';
 import 'package:smart_stock/presentation/controllers/setup_controller.dart';
-import 'package:smart_stock/presentation/controllers/theme_controller.dart';
+import 'package:smart_stock/presentation/controllers/sales_team_controller.dart';
 import 'package:smart_stock/presentation/controllers/user_management_controller.dart';
 import '../../presentation/controllers/auth_controller.dart';
 import '../../presentation/controllers/category_controller.dart';
@@ -46,8 +46,6 @@ class AppBindings extends Bindings {
     Get.put(QuranReaderController(), permanent: true);
     Get.put(IslamicController(), permanent: true);
     Get.put(HijriCalendarController(), permanent: true);
-    Get.put(IslamicController(), permanent: true);
-    Get.put(ThemeController(), permanent: true);
     Get.put(QuranMushafController(), permanent: true);
     Get.put(SocialLinksController(), permanent: true);
     Get.put(DebtController(), permanent: true);
@@ -61,5 +59,6 @@ class AppBindings extends Bindings {
     Get.put(ZakatController(), permanent: true);
     Get.put(SettingsController(), permanent: true);
     Get.put(BackupController(), permanent: true);
+    Get.put(SalesTeamController(), permanent: true);
   }
 }

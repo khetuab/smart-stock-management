@@ -1,16 +1,22 @@
 // lib/presentation/controllers/order_controller.dart
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import '../../core/startup/lazy_load.dart';
 import '../../core/utils/helpers.dart';
+import '../../data/models/order_assignment_model.dart';
 import '../../data/models/order_model.dart';
+import '../../data/repositories/order_assignment_repository.dart';
 import '../../data/services/google_sheets_service.dart';
 import 'auth_controller.dart';
 import 'notification_controller.dart';
 import 'product_controller.dart';
 
-class OrderController extends GetxController {
+class OrderController extends GetxController with LazyLoadMixin {
   final GoogleSheetsService _sheets = GoogleSheetsService();
+  final OrderAssignmentRepository _assignments = OrderAssignmentRepository();
 
   AuthController get _auth => Get.find<AuthController>();
   ProductController get _products => Get.find<ProductController>();
@@ -34,21 +40,88 @@ class OrderController extends GetxController {
     'updatedAt', 'messages',
   ];
 
+  Timer? _poll;
+  bool _headersChecked = false;
+  Set<String>? _knownOrderIds;
+
   static OrderController get to {
-    if (Get.isRegistered<OrderController>()) {
-      return Get.find<OrderController>();
-    }
-    return Get.put(OrderController(), permanent: true);
+    final c = Get.isRegistered<OrderController>()
+        ? Get.find<OrderController>()
+        : Get.put(OrderController(), permanent: true);
+    c.ensureLoaded();
+    return c;
   }
 
+  /// True ADMIN only (owner). Use [isStaff] for "shop side" behaviour.
   bool get isAdmin => _auth.isAdmin;
+  bool get isSales => _auth.isSales;
+
+  /// Admin or salesperson — the "shop side" of every order conversation.
+  bool get isStaff => _auth.isStaff;
+
+  String get _me => _auth.username.value.trim();
+
+  bool _sameUser(String a, String b) =>
+      a.trim().toLowerCase() == b.trim().toLowerCase() && a.trim().isNotEmpty;
+
+  /// Whether the signed-in staff member may act on (approve / reject /
+  /// negotiate / complete) [order]. The admin can act on everything; a
+  /// salesperson only on orders nobody has taken yet, or their own.
+  bool canManage(Order order) {
+    if (isAdmin) return true;
+    if (isSales) return !order.isAssigned || _sameUser(order.assignedTo, _me);
+    return false;
+  }
+
+  /// True when [order] is open for a salesperson to take.
+  bool canClaim(Order order) => isSales && order.isPending && !order.isAssigned;
+
+  /// Name stamped on messages sent by the current staff member.
+  String get staffSenderName => isAdmin ? 'Admin' : _me;
 
   @override
   void onInit() {
     super.onInit();
-    loadOrders();
+    // Data is loaded lazily — see LazyLoadMixin.
   }
 
+  @override
+  Future<void> performInitialLoad() async {
+    await loadOrders();
+    _startPolling();
+  }
+
+  @override
+  void onLoadReset() {
+    // A different account is now using the app: never leave the previous
+    // account's orders in memory.
+    _poll?.cancel();
+    _poll = null;
+    _knownOrderIds = null;
+    orders.clear();
+    filteredOrders.clear();
+    selectedOrder.value = null;
+  }
+
+  @override
+  void onClose() {
+    _poll?.cancel();
+    super.onClose();
+  }
+
+  /// Staff devices quietly re-check for new orders so a salesperson sees an
+  /// incoming order without having to pull-to-refresh.
+  void _startPolling() {
+    _poll?.cancel();
+    if (!isStaff) return;
+    _poll = Timer.periodic(const Duration(seconds: 75), (timer) {
+      if (!_auth.isStaff) {
+        timer.cancel();
+        return;
+      }
+      if (!isLoading.value) loadOrders(silent: true);
+    });
+  }
 
   /// Marks every message the CURRENT viewer hasn't yet seen as seen.
   /// Idempotent — if nothing changed, it doesn't write to the sheet at
@@ -60,11 +133,11 @@ class OrderController extends GetxController {
 
     bool changed = false;
     final updatedMessages = order.messages.map((m) {
-      if (isAdmin && !m.seenByAdmin) {
+      if (isStaff && !m.seenByAdmin) {
         changed = true;
         return m.copyWith(seenByAdmin: true);
       }
-      if (!isAdmin && !m.seenByCustomer) {
+      if (!isStaff && !m.seenByCustomer) {
         changed = true;
         return m.copyWith(seenByCustomer: true);
       }
@@ -78,6 +151,13 @@ class OrderController extends GetxController {
     _applyLocally(updated);
   }
 
+  bool isOwnMessage(OrderMessage m) {
+    if (!isStaff) return !m.isAdmin;
+    // Staff messages are signed with the sender's name, so one salesperson
+    // can't edit or delete another's (or the admin's) messages.
+    return m.isAdmin && _sameUser(m.sender, staffSenderName);
+  }
+
   /// Only the sender of a message can edit it — enforced here too, not
   /// just hidden in the UI.
   Future<void> editMessage(String orderId, String messageId, String newText) async {
@@ -87,8 +167,7 @@ class OrderController extends GetxController {
     final order = orders[index];
 
     final target = order.messages.firstWhere((m) => m.id == messageId, orElse: () => order.messages.first);
-    final isOwnMessage = isAdmin ? target.isAdmin : !target.isAdmin;
-    if (!isOwnMessage || target.deleted) return;
+    if (!isOwnMessage(target) || target.deleted) return;
 
     final updatedMessages = order.messages.map((m) {
       return m.id == messageId ? m.copyWith(text: newText.trim(), edited: true) : m;
@@ -108,8 +187,7 @@ class OrderController extends GetxController {
     final order = orders[index];
 
     final target = order.messages.firstWhere((m) => m.id == messageId, orElse: () => order.messages.first);
-    final isOwnMessage = isAdmin ? target.isAdmin : !target.isAdmin;
-    if (!isOwnMessage) return;
+    if (!isOwnMessage(target)) return;
 
     final updatedMessages = order.messages.map((m) {
       return m.id == messageId ? m.copyWith(deleted: true, text: '') : m;
@@ -120,60 +198,113 @@ class OrderController extends GetxController {
     _applyLocally(updated);
   }
 
+  /// Makes sure the Orders header row is current. Reads ONLY row 1 (not the
+  /// whole sheet) and, when it is stale, rewrites ONLY row 1 — it used to
+  /// clear and re-upload the entire sheet, which could lose orders if the
+  /// request failed half-way. Runs once per app session.
   Future<void> _ensureHeadersExist() async {
-    final rawRows = await _sheets.readSheet('Orders');
+    if (_headersChecked) return;
 
-    if (rawRows.isEmpty) {
+    final currentHeaders = await _sheets.getHeaders('Orders');
+
+    if (currentHeaders.isEmpty) {
       await _sheets.writeToSheet(sheetName: 'Orders', values: [_headers]);
+      _headersChecked = true;
       return;
     }
 
-    final currentHeaders = rawRows.first.map((h) => h?.toString() ?? '').toList();
     final isUpToDate = currentHeaders.length == _headers.length &&
         List.generate(_headers.length, (i) => currentHeaders[i] == _headers[i])
             .every((match) => match);
 
-    if (isUpToDate) return;
-
-    // The header row predates 'customerUsername' / 'stockReduced' being
-    // added to the code. Every row is ALREADY being written in the newer,
-    // longer format by _rowFor() — only row 1's labels are stale — so this
-    // just replaces the header row and leaves every data row untouched.
-    final allRows = List<List<dynamic>>.from(rawRows);
-    allRows[0] = _headers;
-    await _sheets.clearSheet('Orders');
-    await _sheets.writeToSheet(sheetName: 'Orders', values: allRows);
+    if (!isUpToDate) {
+      // The header row predates 'customerUsername' / 'stockReduced' being
+      // added to the code. Every data row is ALREADY written in the newer,
+      // longer format by _rowFor() — only row 1's labels are stale.
+      await _sheets.writeToSheet(
+        sheetName: 'Orders',
+        values: [_headers],
+        range: 'Orders!A1',
+      );
+    }
+    _headersChecked = true;
   }
 
-  Future<void> loadOrders() async {
+  Future<void> loadOrders({bool silent = false}) async {
     try {
-      isLoading.value = true;
+      if (!silent) isLoading.value = true;
       await _sheets.init();
       await _sheets.createSheetIfNotExists('Orders');
       await _ensureHeadersExist();
 
       final data = await _sheets.getSheetDataWithHeaders('Orders');
-      final all = _parseOrders(data);
+      var all = _parseOrders(data);
 
-      // Enforced here, not just in the UI: a customer account only ever
-      // gets its own orders back. The admin sees everything.
-      if (isAdmin) {
-        orders.value = all;
+      List<Order> visible;
+      if (isAdmin || isSales) {
+        // Merge in who is handling each order (separate sheet — see
+        // OrderAssignment for why).
+        final assignments = await _assignments.loadAll();
+        all = all.map((o) {
+          final a = assignments[o.id];
+          return (a != null && a.isAssigned) ? o.copyWith(assignedTo: a.salesUsername) : o;
+        }).toList();
+
+        // The admin sees everything. A salesperson sees orders nobody has
+        // taken yet plus their own — never a colleague's.
+        visible = isAdmin
+            ? all
+            : all.where((o) => !o.isAssigned || _sameUser(o.assignedTo, _me)).toList();
       } else if (_auth.isLoggedIn.value && _auth.username.value.isNotEmpty) {
-        orders.value = all.where((o) => o.customerUsername == _auth.username.value).toList();
+        // Enforced here, not just in the UI: a customer account only ever
+        // gets its own orders back.
+        visible = all.where((o) => o.customerUsername == _auth.username.value).toList();
       } else {
         // Not logged in — never show anyone's orders, not even ones with a
         // blank customerUsername.
-        orders.value = [];
+        visible = [];
       }
 
+      _announceNewOrders(visible);
+      orders.value = visible;
       applyFilters();
     } catch (e) {
       debugPrint('Error loading orders: $e');
-      Get.snackbar('Error', 'Failed to load orders', colorText: Colors.red, snackPosition: SnackPosition.BOTTOM);
+      if (!silent) {
+        Get.snackbar('Error', 'Failed to load orders', colorText: Colors.red, snackPosition: SnackPosition.BOTTOM);
+      }
     } finally {
-      isLoading.value = false;
+      if (!silent) isLoading.value = false;
     }
+  }
+
+  /// Tells staff when a brand-new pending order shows up after the first load.
+  void _announceNewOrders(List<Order> latest) {
+    final previous = _knownOrderIds;
+    _knownOrderIds = latest.map((o) => o.id).toSet();
+    if (previous == null || !isStaff) return;
+
+    final fresh = latest.where((o) => o.isPending && !previous.contains(o.id)).toList();
+    if (fresh.isEmpty) return;
+
+    for (final o in fresh) {
+      try {
+        _notificationController.addNotification(
+          title: 'New Order Received',
+          body: '${o.customerName} ordered ${o.quantity}x ${o.productName}',
+          type: 'order',
+          orderId: o.id,
+        );
+      } catch (_) {}
+    }
+    Get.snackbar(
+      'New Order Received',
+      fresh.length == 1
+          ? '${fresh.first.customerName} · ${fresh.first.productName}'
+          : '${fresh.length} new orders are waiting',
+      snackPosition: SnackPosition.BOTTOM,
+      duration: const Duration(seconds: 4),
+    );
   }
 
   List<Order> _parseOrders(Map<String, List<dynamic>> data) {
@@ -335,13 +466,6 @@ class OrderController extends GetxController {
       orders.add(order);
       applyFilters();
 
-     // _notificationController.addNotification(
-      //   title: 'New Order Received',
-      //   body: '${order.customerName} ordered ${order.quantity}x ${order.productName}',
-      //   type: 'order',
-      //   orderId: order.id,
-      // );
-
       Get.snackbar(
         'Order Placed',
         'Your order has been submitted successfully!',
@@ -356,16 +480,156 @@ class OrderController extends GetxController {
     }
   }
 
-  /// Admin-only. Approves a pending order at its current (negotiated)
+  // ─────────────────────── SALES TEAM: claim / assign ───────────────────────
+
+  /// A salesperson takes an open order. The assignment is re-read from the
+  /// sheet right before and right after writing, so if two salespeople tap
+  /// "Take order" at the same moment only one of them ends up owning it.
+  Future<void> claimOrder(String orderId) async {
+    if (!isSales) return;
+    final index = orders.indexWhere((o) => o.id == orderId);
+    if (index == -1) return;
+    final order = orders[index];
+    if (!order.isPending) return;
+    if (order.isAssigned && !_sameUser(order.assignedTo, _me)) {
+      _showTaken(order.assignedTo);
+      return;
+    }
+    if (_sameUser(order.assignedTo, _me)) return; // already mine
+
+    try {
+      isLoading.value = true;
+      final before = (await _assignments.loadAll(fresh: true))[orderId];
+      if (before != null && before.isAssigned && !_sameUser(before.salesUsername, _me)) {
+        _showTaken(before.salesUsername);
+        await loadOrders(silent: true);
+        return;
+      }
+
+      final now = DateTime.now().toIso8601String();
+      await _assignments.save((before ?? OrderAssignment(orderId: orderId)).copyWith(
+        salesUsername: _me,
+        assignedAt: now,
+        assignedBy: 'self',
+      ));
+
+      final after = (await _assignments.loadAll(fresh: true))[orderId];
+      if (after == null || !_sameUser(after.salesUsername, _me)) {
+        _showTaken(after?.salesUsername ?? '');
+        await loadOrders(silent: true);
+        return;
+      }
+
+      _applyLocally(order.copyWith(assignedTo: _me));
+      Get.snackbar(
+        'Order Taken',
+        'This order is now yours — you can negotiate and approve it.',
+        colorText: Colors.green,
+        snackPosition: SnackPosition.BOTTOM,
+      );
+    } catch (e) {
+      Get.snackbar('Error', 'Could not take the order: $e', colorText: Colors.red, snackPosition: SnackPosition.BOTTOM);
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
+  void _showTaken(String by) {
+    Get.snackbar(
+      'Already Taken',
+      by.isEmpty ? 'Another salesperson took this order.' : '$by is already handling this order.',
+      colorText: Colors.orange,
+      snackPosition: SnackPosition.BOTTOM,
+    );
+  }
+
+  /// Admin: hand an order to a salesperson ([salesUsername]) or take it back
+  /// ('' = no salesperson). A salesperson may also release their OWN order.
+  Future<void> assignOrder(String orderId, String salesUsername) async {
+    final index = orders.indexWhere((o) => o.id == orderId);
+    if (index == -1) return;
+    final order = orders[index];
+
+    final releasingOwn = isSales && salesUsername.isEmpty && _sameUser(order.assignedTo, _me);
+    if (!isAdmin && !releasingOwn) return;
+    if (order.isApproved || order.isCompleted) {
+      Get.snackbar('Not Allowed', 'An approved order stays with the salesperson who sold it.',
+          colorText: Colors.orange, snackPosition: SnackPosition.BOTTOM);
+      return;
+    }
+
+    try {
+      isLoading.value = true;
+      final existing = (await _assignments.loadAll(fresh: true))[orderId];
+      final now = DateTime.now().toIso8601String();
+      await _assignments.save((existing ?? OrderAssignment(orderId: orderId)).copyWith(
+        salesUsername: salesUsername,
+        assignedAt: salesUsername.isEmpty ? '' : now,
+        assignedBy: salesUsername.isEmpty ? '' : (isAdmin ? 'admin' : 'self'),
+      ));
+
+      if (isSales && salesUsername.isEmpty) {
+        // Released: it is no longer mine, but it is still open for others.
+        _applyLocally(order.copyWith(assignedTo: ''));
+      } else {
+        _applyLocally(order.copyWith(assignedTo: salesUsername));
+      }
+      Get.snackbar(
+        'Order Updated',
+        salesUsername.isEmpty ? 'The order is open for any salesperson.' : 'Assigned to $salesUsername.',
+        colorText: Colors.green,
+        snackPosition: SnackPosition.BOTTOM,
+      );
+    } catch (e) {
+      Get.snackbar('Error', 'Could not update the assignment: $e', colorText: Colors.red, snackPosition: SnackPosition.BOTTOM);
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
+  /// Stamps the sale on the assignment sheet. A salesperson who approves an
+  /// order nobody had taken becomes its owner, so every sale is credited.
+  Future<void> _recordApproval(Order approved) async {
+    try {
+      final existing = (await _assignments.loadAll(fresh: true))[approved.id];
+      final now = DateTime.now().toIso8601String();
+      final owner = approved.assignedTo;
+      final base = existing ?? OrderAssignment(orderId: approved.id);
+      await _assignments.save(base.copyWith(
+        salesUsername: owner,
+        assignedAt: base.assignedAt.isNotEmpty ? base.assignedAt : (owner.isEmpty ? '' : now),
+        assignedBy: base.assignedBy.isNotEmpty ? base.assignedBy : (isSales ? 'self' : 'admin'),
+        approvedAt: now,
+        approvedBy: isAdmin ? 'Admin' : _me,
+      ));
+    } catch (e) {
+      // The approval itself already succeeded; only the sales-team
+      // statistics would miss this sale, so don't undo anything.
+      debugPrint('Could not record approval for ${approved.id}: $e');
+    }
+  }
+
+  bool _guard(Order order) {
+    if (!isStaff) return false;
+    if (canManage(order)) return true;
+    Get.snackbar(
+      'Not Your Order',
+      '${order.assignedTo} is handling this order.',
+      colorText: Colors.orange,
+      snackPosition: SnackPosition.BOTTOM,
+    );
+    return false;
+  }
+
+  /// Staff-only. Approves a pending order at its current (negotiated)
   /// price and deducts the matching stock from the product in the same
   /// step. [Order.stockReduced] guards against deducting twice if this
   /// gets called again (double-tap, retry after a flaky write, etc).
   Future<void> approveOrder(String orderId) async {
-    if (!isAdmin) return;
-
     final index = orders.indexWhere((o) => o.id == orderId);
     if (index == -1) return;
     final order = orders[index];
+    if (!_guard(order)) return;
     if (order.status != 'pending') return;
 
     try {
@@ -379,9 +643,12 @@ class OrderController extends GetxController {
         status: 'approved',
         stockReduced: true,
         updatedAt: DateTime.now().toIso8601String(),
+        // A salesperson who approves an untaken order owns the sale.
+        assignedTo: (isSales && !order.isAssigned) ? _me : order.assignedTo,
       );
       await _persistOrder(updated);
       _applyLocally(updated);
+      await _recordApproval(updated);
 
       _notificationController.addNotification(
         title: 'Order Approved',
@@ -398,7 +665,7 @@ class OrderController extends GetxController {
       );
     } catch (e) {
       // Most commonly: not enough stock left. Order stays pending so the
-      // admin can renegotiate quantity/price instead of it silently
+      // staff member can renegotiate quantity/price instead of it silently
       // going through.
       Get.snackbar('Cannot Approve', '$e', colorText: Colors.red, snackPosition: SnackPosition.BOTTOM);
     } finally {
@@ -407,17 +674,24 @@ class OrderController extends GetxController {
   }
 
   Future<void> rejectOrder(String orderId, {String reason = ''}) async {
-    if (!isAdmin) return;
+    final order = _byId(orderId);
+    if (order == null || !_guard(order)) return;
     await updateOrderStatus(orderId, 'rejected', extraNote: reason);
   }
 
   Future<void> markCompleted(String orderId) async {
-    if (!isAdmin) return;
+    final order = _byId(orderId);
+    if (order == null || !_guard(order)) return;
     await updateOrderStatus(orderId, 'completed');
   }
 
   Future<void> cancelOrder(String orderId) async {
     await updateOrderStatus(orderId, 'cancelled');
+  }
+
+  Order? _byId(String id) {
+    final i = orders.indexWhere((o) => o.id == id);
+    return i == -1 ? null : orders[i];
   }
 
   Future<void> updateOrderStatus(String orderId, String newStatus, {String extraNote = ''}) async {
@@ -452,16 +726,15 @@ class OrderController extends GetxController {
     }
   }
 
-  /// Admin-only. Lets the admin propose a new unit price mid-negotiation
+  /// Staff-only. Lets staff propose a new unit price mid-negotiation
   /// without changing the order's status — it stays 'pending' until
   /// explicitly approved.
   Future<void> proposeNewPrice(String orderId, double newPrice) async {
-    if (!isAdmin || newPrice <= 0) return;
+    if (!isStaff || newPrice <= 0) return;
+    final order = _byId(orderId);
+    if (order == null || !_guard(order)) return;
     try {
       isLoading.value = true;
-      final index = orders.indexWhere((o) => o.id == orderId);
-      if (index == -1) return;
-      final order = orders[index];
 
       final updated = order.copyWith(
         offeredPrice: newPrice,
@@ -488,35 +761,38 @@ class OrderController extends GetxController {
       if (index == -1) return;
       final order = orders[index];
 
-      // Sender identity now reflects who's actually logged in, instead
-      // of always being hardcoded to 'Admin'.
-      final senderName = isAdmin
-          ? 'Admin'
-          : (order.customerName.isNotEmpty ? order.customerName : _auth.username.value);
+      // A salesperson who writes in an order nobody has taken yet takes it
+      // (so two sellers never negotiate with the same customer at once).
+      if (isSales && !order.isAssigned && order.isPending) {
+        await claimOrder(orderId);
+        final claimed = _byId(orderId);
+        if (claimed == null || !_sameUser(claimed.assignedTo, _me)) return;
+      } else if (isStaff && !canManage(order)) {
+        _guard(order);
+        return;
+      }
+
+      final current = _byId(orderId) ?? order;
+
+      // Sender identity reflects who's actually logged in.
+      final senderName = isStaff
+          ? staffSenderName
+          : (current.customerName.isNotEmpty ? current.customerName : _auth.username.value);
 
       final newMessage = OrderMessage(
         id: Helpers.generateId(),
         sender: senderName,
         text: message.trim(),
         timestamp: DateTime.now().toIso8601String(),
-        isAdmin: isAdmin,
+        isAdmin: isStaff,
       );
 
-      final updated = order.copyWith(
-        messages: [...order.messages, newMessage],
+      final updated = current.copyWith(
+        messages: [...current.messages, newMessage],
         updatedAt: DateTime.now().toIso8601String(),
       );
       await _persistOrder(updated);
       _applyLocally(updated);
-
-      // _notificationController.addNotification(
-      //   title: isAdmin ? 'New Message' : 'New Message from Customer',
-      //   body: isAdmin
-      //       ? 'Admin replied to your order #${orderId.substring(0, 8).toUpperCase()}'
-      //       : '$senderName replied to order #${orderId.substring(0, 8).toUpperCase()}',
-      //   type: 'message',
-      //   orderId: orderId,
-      // );
     } catch (e) {
       Get.snackbar('Error', 'Failed to send message: $e', colorText: Colors.red, snackPosition: SnackPosition.BOTTOM);
     } finally {

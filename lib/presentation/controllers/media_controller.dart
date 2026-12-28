@@ -1,5 +1,6 @@
 // lib/presentation/controllers/media_controller.dart
 
+import '../../core/startup/lazy_load.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../core/utils/helpers.dart';
@@ -8,7 +9,7 @@ import '../../data/services/google_sheets_service.dart';
 import '../../data/services/cloudinary_service.dart';
 import 'auth_controller.dart';
 
-class MediaController extends GetxController {
+class MediaController extends GetxController with LazyLoadMixin {
   final GoogleSheetsService _sheets = GoogleSheetsService();
   final CloudinaryService _cloudinary = CloudinaryService();
 
@@ -32,8 +33,8 @@ class MediaController extends GetxController {
   ];
 
   static MediaController get to {
-    if (Get.isRegistered<MediaController>()) return Get.find<MediaController>();
-    return Get.put(MediaController(), permanent: true);
+    if (Get.isRegistered<MediaController>()) return Get.find<MediaController>()..ensureLoaded();
+    return Get.put(MediaController(), permanent: true)..ensureLoaded();
   }
 
   // ==================== SINGLE-VIDEO PLAYBACK COORDINATOR ====================
@@ -65,9 +66,8 @@ class MediaController extends GetxController {
   }
 
   @override
-  void onInit() {
-    super.onInit();
-    loadPosts();
+  Future<void> performInitialLoad() async {
+    await loadPosts();
   }
 
   Future<void> _ensureHeadersExist() async {

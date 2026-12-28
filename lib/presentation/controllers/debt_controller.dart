@@ -1,3 +1,4 @@
+import '../../core/startup/lazy_load.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../core/utils/helpers.dart';
@@ -6,7 +7,7 @@ import '../../data/services/google_sheets_service.dart';
 import 'purchase_controller.dart';
 import 'sale_controller.dart';
 
-class DebtController extends GetxController {
+class DebtController extends GetxController with LazyLoadMixin {
   final GoogleSheetsService _sheets = GoogleSheetsService();
 
   var debts = <Debt>[].obs;
@@ -30,15 +31,14 @@ class DebtController extends GetxController {
   /// Self-registering accessor to ensure the controller is available app-wide
   static DebtController get to {
     if (Get.isRegistered<DebtController>()) {
-      return Get.find<DebtController>();
+      return Get.find<DebtController>()..ensureLoaded();
     }
-    return Get.put(DebtController(), permanent: true);
+    return Get.put(DebtController(), permanent: true)..ensureLoaded();
   }
 
   @override
-  void onInit() {
-    super.onInit();
-    loadDebts();
+  Future<void> performInitialLoad() async {
+    await loadDebts();
   }
 
   List<Debt> get debtors =>

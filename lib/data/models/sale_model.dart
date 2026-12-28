@@ -16,6 +16,10 @@ class Sale {
   final String customerPhone;
   final double amountPaid; // Tracks partial or total collections
 
+  /// Username of the staff member who recorded the sale ('' for sales made
+  /// before this field existed).
+  final String soldBy;
+
   Sale({
     required this.id,
     required this.productId,
@@ -31,6 +35,7 @@ class Sale {
     this.customerName = '',
     this.customerPhone = '',
     double? amountPaid,
+    this.soldBy = '',
   })  : listedPrice = listedPrice ?? sellingPrice,
         amountPaid = amountPaid ?? (isCredit ? 0.0 : total);
 
@@ -52,6 +57,7 @@ class Sale {
     String? customerName,
     String? customerPhone,
     double? amountPaid,
+    String? soldBy,
   }) {
     return Sale(
       id: id ?? this.id,
@@ -68,6 +74,7 @@ class Sale {
       customerName: customerName ?? this.customerName,
       customerPhone: customerPhone ?? this.customerPhone,
       amountPaid: amountPaid ?? this.amountPaid,
+      soldBy: soldBy ?? this.soldBy,
     );
   }
 
@@ -87,6 +94,7 @@ class Sale {
       'customerName': customerName,
       'customerPhone': customerPhone,
       'amountPaid': amountPaid,
+      'soldBy': soldBy,
     };
   }
 

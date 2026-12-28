@@ -1383,9 +1383,9 @@ class MejlisHeaderBackground extends StatelessWidget {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [
-                  Color(0xFF1C1C1C),
-                  Color(0xFF0D0D0D),
-                  Color(0xFF050505),
+                  Color(0xFF35190B),
+                  Color(0xFF240E04),
+                  Color(0xFF1A0A03),
                 ],
               )
                   : MejlisPalette.emeraldGradient,
@@ -1477,12 +1477,12 @@ class MejlisHeaderBackground extends StatelessWidget {
           ],
 
           // Gold top hairline with highlight
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: Container(height: 3, decoration: const BoxDecoration(gradient: MejlisPalette.goldGradient)),
-          ),
+          // Positioned(
+          //   top: 0,
+          //   left: 0,
+          //   right: 0,
+          //   child: Container(height: 3, decoration: const BoxDecoration(gradient: MejlisPalette.goldGradient)),
+          // ),
           Positioned(
             top: 3,
             left: 0,
@@ -1503,17 +1503,17 @@ class MejlisHeaderBackground extends StatelessWidget {
           ),
 
           // Bottom gold-to-brand edge
-          Positioned(
-            bottom: 0,
-            left: 0,
-            right: 0,
-            child: Container(
-              height: 2,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(colors: [MejlisPalette.gold, scheme.secondary]),
-              ),
-            ),
-          ),
+          // Positioned(
+          //   bottom: 0,
+          //   left: 0,
+          //   right: 0,
+          //   child: Container(
+          //     height: 2,
+          //     decoration: BoxDecoration(
+          //       gradient: LinearGradient(colors: [MejlisPalette.gold, scheme.secondary]),
+          //     ),
+          //   ),
+          // ),
         ],
       ),
     );
